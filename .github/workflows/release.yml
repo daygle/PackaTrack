@@ -18,9 +18,11 @@ jobs:
     name: Build AAB and publish to GitHub Releases
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Pinned once: the cache key and the download URL below are both derived from this value.
+    # Pinned once: the cache key and the download URL below are both derived from this version, and
+    # the checksum is what makes a replaced or corrupted release asset fail instead of being used.
     env:
       BUNDLETOOL_VERSION: 1.18.3
+      BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
 
     steps:
       - name: Checkout repository
@@ -164,11 +166,19 @@ jobs:
             exit 1
           fi
           BUNDLETOOL="$RUNNER_TEMP/bundletool-all-$BUNDLETOOL_VERSION.jar"
-          # A cache hit leaves the jar in place; running it here also rejects a truncated or corrupt
-          # cached file, so one bad cache entry cannot fail every release after it.
-          if ! java -jar "$BUNDLETOOL" version > /dev/null 2>&1; then
+          # A cached jar is only trusted while it still matches the pin, matching how the Gradle
+          # wrapper is validated. A fresh download is checked the same way, so an upstream asset that
+          # was replaced under the same version fails the release instead of being used silently.
+          jar_matches_pin() {
+            [ -s "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$BUNDLETOOL_SHA256" ]
+          }
+          if ! jar_matches_pin "$BUNDLETOOL"; then
             curl -fsSL -o "$BUNDLETOOL" \
               "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+            if ! jar_matches_pin "$BUNDLETOOL"; then
+              echo "::error::bundletool $BUNDLETOOL_VERSION does not match BUNDLETOOL_SHA256 ($BUNDLETOOL_SHA256); refusing to use it."
+              exit 1
+            fi
           fi
           MANIFEST=$(java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base 2>/dev/null)
           ACTUAL_NAME=$(printf '%s' "$MANIFEST" | sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' | head -n 1)
