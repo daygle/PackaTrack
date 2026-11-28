@@ -180,6 +180,30 @@ first-party native code is ever added, either package its symbols with
 `android.buildTypes.release.ndk.debugSymbolLevel = "SYMBOL_TABLE"` in `app/build.gradle.kts`, or —
 when the new library is third-party and pre-stripped as well — add its file name to that allowlist.
 
+### 📌 Bumping the bundletool pin
+
+The version check runs a pinned `bundletool-all-<version>.jar`, pinned by **version and SHA-256**
+in the `release` job's `env:` block of `.github/workflows/release.yml` (`BUNDLETOOL_VERSION` and
+`BUNDLETOOL_SHA256`). **Both have to change in the same commit:** a new version left with the old
+hash fails the release with `does not match BUNDLETOOL_SHA256`, and that is deliberate — a
+replaced or corrupted upstream asset is refused instead of being used. The cache key is derived
+from the version, so a bump also misses the cache and downloads once.
+
+Compute the hash from the asset GitHub actually serves, and download it twice to confirm the bytes
+are stable before pinning them:
+
+```bash
+V=1.18.3   # the version you are moving to
+for i in 1 2; do
+  curl -fsSL -o "/tmp/bundletool-$V-$i.jar" \
+    "https://github.com/google/bundletool/releases/download/$V/bundletool-all-$V.jar"
+  sha256sum "/tmp/bundletool-$V-$i.jar"
+done
+```
+
+Put the version in `BUNDLETOOL_VERSION` and the digest in `BUNDLETOOL_SHA256`, and check that the
+old version and hash are gone from the file.
+
 ---
 
 ## 📤 Publishing to Google Play (first upload)
