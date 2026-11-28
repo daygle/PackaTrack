@@ -141,6 +141,21 @@ increases; the workflow fails rather than publishing an unsigned bundle or reusi
 The `.aab` embeds the R8 deobfuscation mapping, so Google Play picks that up automatically on
 upload; a copy of `mapping.txt` is kept as a workflow artifact for retracing stack traces locally.
 
+### 🧪 Unit tests and the `versionCode` ceiling
+
+AGP 9 creates unit-test components only for the tested build type
+(`android.onlyEnableUnitTestForTheTestedBuildType` now defaults to `true`), so `testDebugUnitTest`
+is the only unit-test task in every module: `./gradlew testReleaseUnitTest` fails with *"Task
+'testReleaseUnitTest' not found"*. The workflow running `testDebugUnitTest` is therefore correct,
+and a second run of the same suite would prove nothing, because R8 and signing do not change the
+unit-test classpath. To get release-variant test tasks anyway, pass
+`-Pandroid.onlyEnableUnitTestForTheTestedBuildType=false` on the command line.
+
+The tag-derived `versionCode` (`MAJOR * 1000000 + MINOR * 1000 + PATCH`) only fits in a 32-bit int
+while `MAJOR <= 2099`, `MINOR <= 999` and `PATCH <= 999`, so the highest usable tag is
+`v2099.999.999` → `2099999999`. The workflow fails on anything larger rather than emitting a
+`versionCode` Play would reject.
+
 ### 🧩 Native debug symbols
 
 The bundle does carry native code, but none of it is ours: `libsqlcipher.so` from the SQLCipher
