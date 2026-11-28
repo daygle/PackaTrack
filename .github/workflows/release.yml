@@ -114,12 +114,13 @@ jobs:
             exit 1
           fi
           # Play warns about a bundle that carries native code with no debug symbols. This app
-          # compiles none of its own: the only .so it bundles is libsqlcipher.so from the SQLCipher
-          # AAR, which ships already stripped (no .symtab and no .debug_info in any ABI), so there
-          # are no symbols to package - see RELEASING.md, "Native debug symbols". Only a .so this
-          # project builds itself can regress here, so the known third-party libraries are allowed
-          # through and anything else is reported.
-          THIRD_PARTY_SOS="libsqlcipher.so"
+          # compiles none of its own: the .so files it bundles come from the SQLCipher AAR
+          # (libsqlcipher.so) and the androidx.graphics:graphics-path AAR
+          # (libandroidx.graphics.path.so), and both ship already stripped (no .symtab and no
+          # .debug_info in any ABI), so there are no symbols to package - see RELEASING.md,
+          # "Native debug symbols". Only a .so this project builds itself can regress here, so the
+          # known third-party libraries are allowed through and anything else is reported.
+          THIRD_PARTY_SOS="libsqlcipher.so libandroidx.graphics.path.so"
           FIRST_PARTY_SOS=""
           while IFS= read -r so; do
             [ -n "$so" ] || continue
