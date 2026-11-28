@@ -18,6 +18,9 @@ jobs:
     name: Build AAB and publish to GitHub Releases
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Pinned once: the cache key and the download URL below are both derived from this value.
+    env:
+      BUNDLETOOL_VERSION: 1.18.3
 
     steps:
       - name: Checkout repository
@@ -144,9 +147,16 @@ jobs:
       # app/build.gradle.kts would otherwise only surface when Play rejects the upload. Read the
       # values back out of the signed bundle and compare them with the tag instead of trusting the
       # environment variables that were only an input to the build.
+      # The bundletool jar is ~32 MB and only changes when the pin above changes, so cache it under a
+      # key derived from that version: a bump misses the cache and downloads once, and every release
+      # after that restores it instead of downloading again.
+      - name: Cache bundletool
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/bundletool-all-${{ env.BUNDLETOOL_VERSION }}.jar
+          key: bundletool-${{ runner.os }}-${{ env.BUNDLETOOL_VERSION }}
+
       - name: Verify bundle version matches the tag
-        env:
-          BUNDLETOOL_VERSION: 1.18.3
         run: |
           AAB="app/build/outputs/bundle/release/PackaTrack-$VERSION_NAME-release.aab"
           if [ ! -f "$AAB" ]; then
@@ -154,8 +164,12 @@ jobs:
             exit 1
           fi
           BUNDLETOOL="$RUNNER_TEMP/bundletool-all-$BUNDLETOOL_VERSION.jar"
-          curl -fsSL -o "$BUNDLETOOL" \
-            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          # A cache hit leaves the jar in place; running it here also rejects a truncated or corrupt
+          # cached file, so one bad cache entry cannot fail every release after it.
+          if ! java -jar "$BUNDLETOOL" version > /dev/null 2>&1; then
+            curl -fsSL -o "$BUNDLETOOL" \
+              "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          fi
           MANIFEST=$(java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base 2>/dev/null)
           ACTUAL_NAME=$(printf '%s' "$MANIFEST" | sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' | head -n 1)
           ACTUAL_CODE=$(printf '%s' "$MANIFEST" | sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' | head -n 1)
