@@ -48,7 +48,7 @@ the **app signing key**, so replacing the upload key never changes what installe
 
 ### Creating the key
 
-Run these from the repository root; `keytool` ships with the JDK (CI uses 21).
+Run these from the repository root; `keytool` ships with the JDK (CI uses 25).
 
 ```bash
 # 1. A strong password. PKCS12 uses one value for the store and the key, so

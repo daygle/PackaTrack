@@ -33,14 +33,20 @@
 - **Networking**: OkHttp 5.5.1
 - **Background Work**: WorkManager
 - **DI**: Hilt
+- **Build**: Gradle 9.9.3 (wrapper) with Android Gradle Plugin 9.5.3, run on JDK 25
 
 ---
 
 ## 🚀 Getting Started
 
+### Requirements
+- **Android Studio Rabbit (2026.2) or newer** — the current stable release, which bundles **JDK 25**.
+- **JDK 25** for command-line builds. Android Studio already provides it; for a standalone shell, point `JAVA_HOME` at a JDK 25 install. AGP 9.5 needs JDK 17 or newer, and 25 is the baseline this project is built and tested on (CI uses Temurin 25).
+- **Android SDK Platform 37.2** — the project compiles against API 37.2. Android Studio installs it; on CI, AGP downloads it once the SDK licences are accepted.
+
 ### Installation
 1.  Clone the repository.
-2.  Open in Android Studio (Ladybug or newer).
+2.  Open in Android Studio Rabbit (2026.2) or newer, keeping its bundled JDK 25 as the Gradle JDK (*Settings → Build, Execution, Deployment → Build Tools → Gradle*).
 3.  Add your **Australia Post API Key** in the app settings if you need live local tracking.
 
 ### Build & Test
