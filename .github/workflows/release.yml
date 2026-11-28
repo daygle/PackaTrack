@@ -140,6 +140,44 @@ jobs:
           fi
           mv "$AAB" "app/build/outputs/bundle/release/PackaTrack-$VERSION_NAME-release.aab"
 
+      # The version is injected from the pushed tag, so a broken hand-off between the tag and
+      # app/build.gradle.kts would otherwise only surface when Play rejects the upload. Read the
+      # values back out of the signed bundle and compare them with the tag instead of trusting the
+      # environment variables that were only an input to the build.
+      - name: Verify bundle version matches the tag
+        env:
+          BUNDLETOOL_VERSION: 1.18.3
+        run: |
+          AAB="app/build/outputs/bundle/release/PackaTrack-$VERSION_NAME-release.aab"
+          if [ ! -f "$AAB" ]; then
+            echo "::error::No bundle at $AAB."
+            exit 1
+          fi
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          curl -fsSL -o "$BUNDLETOOL" \
+            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          MANIFEST=$(java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base 2>/dev/null)
+          ACTUAL_NAME=$(printf '%s' "$MANIFEST" | sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' | head -n 1)
+          ACTUAL_CODE=$(printf '%s' "$MANIFEST" | sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' | head -n 1)
+          echo "Tag v$VERSION_NAME -> versionCode $VERSION_CODE"
+          echo "Bundle versionName '$ACTUAL_NAME', versionCode '$ACTUAL_CODE'"
+          # An unreadable manifest is a failure too: an empty value must never compare as "changed"
+          # and must never pass for "no mismatch found".
+          if [ -z "$ACTUAL_NAME" ] || [ -z "$ACTUAL_CODE" ]; then
+            echo "::error::Could not read versionName/versionCode from $AAB."
+            exit 1
+          fi
+          MISMATCH=0
+          if [ "$ACTUAL_NAME" != "$VERSION_NAME" ]; then
+            echo "::error::$AAB has versionName '$ACTUAL_NAME', but the tag says '$VERSION_NAME'."
+            MISMATCH=1
+          fi
+          if [ "$ACTUAL_CODE" != "$VERSION_CODE" ]; then
+            echo "::error::$AAB has versionCode '$ACTUAL_CODE', but the tag says '$VERSION_CODE'."
+            MISMATCH=1
+          fi
+          exit $MISMATCH
+
       # archive: false uploads the .aab as-is instead of wrapping it in a zip.
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v7
