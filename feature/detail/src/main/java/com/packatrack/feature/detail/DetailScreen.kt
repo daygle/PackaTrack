@@ -10,6 +10,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import kotlin.math.abs
@@ -59,6 +61,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +91,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.packatrack.core.db.ChangeEntity
@@ -310,14 +314,23 @@ fun DetailScreen(
                         onClick = { selectedTab = index },
                         text = {
                             // The label carries the count, so it is visible whichever tab is open.
-                            Text(
-                                stringResource(
+                            // It shrinks to the tab's width before it ellipsizes, so a long word or a
+                            // four-digit count still shows in every locale.
+                            BasicText(
+                                text = stringResource(
                                     R.string.tab_label_with_count,
                                     stringResource(tab.labelRes),
                                     count,
                                 ),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = LocalContentColor.current,
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 11.sp,
+                                    maxFontSize = 14.sp,
+                                ),
                             )
                         },
                     )
