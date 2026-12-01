@@ -195,4 +195,32 @@
     <string name="settings_menu_appearance_subtitle">主题、排序与日期</string>
     <string name="settings_menu_backup_subtitle">导出或恢复数据</string>
     <string name="settings_menu_about_subtitle">版本与源代码</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">删除此包裹？</string>
+    <string name="confirm_delete_parcel_message">“%1$s”及其追踪记录将被删除。此操作无法撤销。</string>
+    <string name="confirm_remove_courier_title">移除此追踪号码？</string>
+    <string name="confirm_remove_courier_message">%1$s 及其扫描记录将从此包裹中移除。</string>
+    <string name="remove">移除</string>
+    <string name="remove_item">移除物品</string>
+    <string name="remove_courier">移除追踪号码</string>
+    <string name="open_order_link">打开订单链接</string>
+    <string name="no_archived_parcels">无已归档包裹</string>
+    <string name="no_archived_parcels_hint">您归档的包裹将显示在这里。</string>
+    <string name="number_already_tracked">您已在追踪此号码。</string>
+    <string name="export_failed">无法导出备份。请重试或选择其他位置。</string>
+    <string name="restore_failed">无法恢复备份。请检查密码短语和文件。</string>
+    <string name="show_api_key">显示 API 密钥</string>
+    <string name="hide_api_key">隐藏 API 密钥</string>
+    <string name="refreshing">正在刷新…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="other">%1$s 等%2$d件</item>
+    </plurals>
+    <string name="hours_short">%1$d小时</string>
+    <string name="confirm_combine_title">合并这些包裹？</string>
+    <string name="confirm_combine_message">“%1$s”将并入此包裹：其快递、扫描记录和物品将移到这里，并从列表中移除。</string>
+    <string name="combine">合并</string>
+    <string name="archived_badge">已归档</string>
 </resources>

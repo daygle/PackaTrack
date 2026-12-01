@@ -202,4 +202,33 @@
     <string name="settings_menu_appearance_subtitle">Theme, sorting and dates</string>
     <string name="settings_menu_backup_subtitle">Export or restore your data</string>
     <string name="settings_menu_about_subtitle">Version and source code</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">Delete this parcel?</string>
+    <string name="confirm_delete_parcel_message">“%1$s” and its tracking history will be removed. This can\'t be undone.</string>
+    <string name="confirm_remove_courier_title">Remove this tracking number?</string>
+    <string name="confirm_remove_courier_message">%1$s and its scans will be removed from this parcel.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_item">Remove item</string>
+    <string name="remove_courier">Remove tracking number</string>
+    <string name="open_order_link">Open order link</string>
+    <string name="no_archived_parcels">No Archived Parcels</string>
+    <string name="no_archived_parcels_hint">Parcels you archive will appear here.</string>
+    <string name="number_already_tracked">You\'re already tracking this number.</string>
+    <string name="export_failed">Couldn\'t export the backup. Try again or choose another location.</string>
+    <string name="restore_failed">Couldn\'t restore the backup. Check the passphrase and the file.</string>
+    <string name="show_api_key">Show API key</string>
+    <string name="hide_api_key">Hide API key</string>
+    <string name="refreshing">Refreshing…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s +%2$d more</item>
+        <item quantity="other">%1$s +%2$d more</item>
+    </plurals>
+    <string name="hours_short">%1$dh</string>
+    <string name="confirm_combine_title">Combine these parcels?</string>
+    <string name="confirm_combine_message">“%1$s” will be folded into this parcel: its couriers, scans and items move here and it is removed from the list.</string>
+    <string name="combine">Combine</string>
+    <string name="archived_badge">Archived</string>
 </resources>

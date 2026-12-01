@@ -2,6 +2,7 @@
 
 package com.packatrack.feature.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -33,6 +35,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -107,78 +110,40 @@ private fun SettingsMenuCard(onOpenSection: (SettingsSection) -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            CategoryRow(
-                icon = Icons.Default.Info,
-                title = stringResource(R.string.system_status),
-                subtitle = stringResource(R.string.settings_menu_system_subtitle),
-                onClick = { onOpenSection(SettingsSection.SYSTEM_STATUS) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.CloudSync,
-                title = stringResource(R.string.tracking_refresh),
-                subtitle = stringResource(R.string.settings_menu_tracking_subtitle),
-                onClick = { onOpenSection(SettingsSection.TRACKING) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.Security,
-                title = stringResource(R.string.biometric_lock),
-                subtitle = stringResource(R.string.settings_menu_lock_subtitle),
-                onClick = { onOpenSection(SettingsSection.APP_LOCK) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.Notifications,
-                title = stringResource(R.string.notifications_group),
-                subtitle = stringResource(R.string.settings_menu_notifications_subtitle),
-                onClick = { onOpenSection(SettingsSection.NOTIFICATIONS) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.VpnKey,
-                title = stringResource(R.string.courier_access),
-                subtitle = stringResource(R.string.settings_menu_couriers_subtitle),
-                onClick = { onOpenSection(SettingsSection.COURIERS) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.CalendarToday,
-                title = stringResource(R.string.transit_thresholds),
-                subtitle = stringResource(R.string.settings_menu_transit_subtitle),
-                onClick = { onOpenSection(SettingsSection.TRANSIT) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.Email,
-                title = stringResource(R.string.smart_import),
-                subtitle = stringResource(R.string.settings_menu_import_subtitle),
-                onClick = { onOpenSection(SettingsSection.SMART_IMPORT) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.Palette,
-                title = stringResource(R.string.appearance),
-                subtitle = stringResource(R.string.settings_menu_appearance_subtitle),
-                onClick = { onOpenSection(SettingsSection.APPEARANCE) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.SettingsBackupRestore,
-                title = stringResource(R.string.backup_restore),
-                subtitle = stringResource(R.string.settings_menu_backup_subtitle),
-                onClick = { onOpenSection(SettingsSection.BACKUP) },
-            )
-            CardDivider()
-            CategoryRow(
-                icon = Icons.Default.Info,
-                title = stringResource(R.string.about),
-                subtitle = stringResource(R.string.settings_menu_about_subtitle),
-                onClick = { onOpenSection(SettingsSection.ABOUT) },
-            )
+            settingsMenu.forEachIndexed { index, item ->
+                if (index > 0) CardDivider()
+                CategoryRow(
+                    icon = item.icon,
+                    title = stringResource(item.titleRes),
+                    subtitle = stringResource(item.subtitleRes),
+                    onClick = { onOpenSection(item.section) },
+                )
+            }
         }
     }
 }
+
+/** One landing-page entry; the list below is the menu's order. */
+private class SettingsMenuItem(
+    val section: SettingsSection,
+    val icon: ImageVector,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+)
+
+// System status had the same Info icon as About, so the two rows looked like one feature.
+private val settingsMenu = listOf(
+    SettingsMenuItem(SettingsSection.SYSTEM_STATUS, Icons.Default.HealthAndSafety, R.string.system_status, R.string.settings_menu_system_subtitle),
+    SettingsMenuItem(SettingsSection.TRACKING, Icons.Default.CloudSync, R.string.tracking_refresh, R.string.settings_menu_tracking_subtitle),
+    SettingsMenuItem(SettingsSection.APP_LOCK, Icons.Default.Security, R.string.biometric_lock, R.string.settings_menu_lock_subtitle),
+    SettingsMenuItem(SettingsSection.NOTIFICATIONS, Icons.Default.Notifications, R.string.notifications_group, R.string.settings_menu_notifications_subtitle),
+    SettingsMenuItem(SettingsSection.COURIERS, Icons.Default.VpnKey, R.string.courier_access, R.string.settings_menu_couriers_subtitle),
+    SettingsMenuItem(SettingsSection.TRANSIT, Icons.Default.CalendarToday, R.string.transit_thresholds, R.string.settings_menu_transit_subtitle),
+    SettingsMenuItem(SettingsSection.SMART_IMPORT, Icons.Default.Email, R.string.smart_import, R.string.settings_menu_import_subtitle),
+    SettingsMenuItem(SettingsSection.APPEARANCE, Icons.Default.Palette, R.string.appearance, R.string.settings_menu_appearance_subtitle),
+    SettingsMenuItem(SettingsSection.BACKUP, Icons.Default.SettingsBackupRestore, R.string.backup_restore, R.string.settings_menu_backup_subtitle),
+    SettingsMenuItem(SettingsSection.ABOUT, Icons.Default.Info, R.string.about, R.string.settings_menu_about_subtitle),
+)
 
 @Preview(showBackground = true)
 @Composable

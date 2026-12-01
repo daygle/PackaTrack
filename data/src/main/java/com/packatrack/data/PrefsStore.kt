@@ -110,9 +110,9 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         get() = prefs.getString(KEY_DATE_FORMAT, DEFAULT_DATE_FORMAT) ?: DEFAULT_DATE_FORMAT
         set(value) = prefs.edit { putString(KEY_DATE_FORMAT, value) }
 
-    var historySortOrder: String
-        get() = prefs.getString(KEY_HISTORY_SORT, "newest") ?: "newest"
-        set(value) = prefs.edit { putString(KEY_HISTORY_SORT, value) }
+    var historySortOrder: HistorySortOrder
+        get() = HistorySortOrder.fromKey(prefs.getString(KEY_HISTORY_SORT, null))
+        set(value) = prefs.edit { putString(KEY_HISTORY_SORT, value.key) }
 
     var autoArchiveDelivered: Boolean
         get() = prefs.getBoolean(KEY_AUTO_ARCHIVE, false)
@@ -188,7 +188,27 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         get() = prefs.getInt(KEY_TRANSIT_ORANGE, 45)
         set(value) = prefs.edit { putInt(KEY_TRANSIT_ORANGE, value.coerceAtLeast(1)) }
 
+    /** The current [DisplayPrefs]. */
+    val displayPrefs: DisplayPrefs
+        get() = DisplayPrefs(
+            dateTimeFormat = dateTimeFormat,
+            transitGreenDays = transitGreenDays,
+            transitYellowDays = transitYellowDays,
+            transitOrangeDays = transitOrangeDays,
+        )
+
+    /** Emits the current [displayPrefs] and then every change to one of them. */
+    fun observeDisplayPrefs(): Flow<DisplayPrefs> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in DISPLAY_KEYS) trySend(displayPrefs)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(displayPrefs)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
     companion object {
+        private val DISPLAY_KEYS = setOf(KEY_DATE_FORMAT, KEY_TRANSIT_GREEN, KEY_TRANSIT_YELLOW, KEY_TRANSIT_ORANGE)
         private const val PREFS_NAME = "packatrack_prefs"
         private const val DEFAULT_DATE_FORMAT = "dd MMM yyyy, HH:mm"
         const val KEY_AUSPOST_KEY = "auspost_key"

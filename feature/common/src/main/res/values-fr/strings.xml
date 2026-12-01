@@ -201,4 +201,34 @@
     <string name="settings_menu_appearance_subtitle">Thème, tri et dates</string>
     <string name="settings_menu_backup_subtitle">Exporter ou restaurer vos données</string>
     <string name="settings_menu_about_subtitle">Version et code source</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">Supprimer ce colis ?</string>
+    <string name="confirm_delete_parcel_message">« %1$s » et son historique de suivi seront supprimés. Cette action est irréversible.</string>
+    <string name="confirm_remove_courier_title">Retirer ce numéro de suivi ?</string>
+    <string name="confirm_remove_courier_message">%1$s et ses scans seront retirés de ce colis.</string>
+    <string name="remove">Retirer</string>
+    <string name="remove_item">Retirer l\'article</string>
+    <string name="remove_courier">Retirer le numéro de suivi</string>
+    <string name="open_order_link">Ouvrir le lien de commande</string>
+    <string name="no_archived_parcels">Aucun colis archivé</string>
+    <string name="no_archived_parcels_hint">Les colis que vous archivez apparaîtront ici.</string>
+    <string name="number_already_tracked">Vous suivez déjà ce numéro.</string>
+    <string name="export_failed">Impossible d\'exporter la sauvegarde. Réessayez ou choisissez un autre emplacement.</string>
+    <string name="restore_failed">Impossible de restaurer la sauvegarde. Vérifiez la phrase secrète et le fichier.</string>
+    <string name="show_api_key">Afficher la clé API</string>
+    <string name="hide_api_key">Masquer la clé API</string>
+    <string name="refreshing">Actualisation…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s + %2$d autre</item>
+        <item quantity="many">%1$s + %2$d autres</item>
+        <item quantity="other">%1$s + %2$d autres</item>
+    </plurals>
+    <string name="hours_short">%1$d h</string>
+    <string name="confirm_combine_title">Combiner ces colis ?</string>
+    <string name="confirm_combine_message">« %1$s » sera fusionné dans ce colis : ses transporteurs, scans et articles sont déplacés ici et il disparaît de la liste.</string>
+    <string name="combine">Combiner</string>
+    <string name="archived_badge">Archivé</string>
 </resources>

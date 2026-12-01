@@ -1,6 +1,11 @@
 package com.packatrack.feature.common
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import com.packatrack.core.db.ShipmentWithLegs
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.packatrack.core.db.OrderItemEntity
@@ -11,17 +16,37 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Display name for a parcel, falling back from custom title to order name to tracking number. */
-fun parcelName(
-    shipment: ShipmentEntity,
-    orders: List<OrderItemEntity>,
-    legs: List<TrackingLegEntity>,
-): String {
-    shipment.title?.takeIf { it.isNotBlank() }?.let { return it }
-    orders.firstOrNull()?.let { first ->
-        return if (orders.size == 1) first.name else "${first.name} +${orders.size - 1} more"
+/**
+ * Display names for parcels, falling back from custom title to order name to tracking number.
+ *
+ * Holds [Resources] rather than being a composable so it can run inside `remember` blocks that
+ * filter and sort the list; get one with [rememberParcelNamer]. The "+N more" suffix and the
+ * last-resort "Parcel" used to be hard-coded English.
+ */
+class ParcelNamer(private val resources: Resources) {
+    fun name(
+        shipment: ShipmentEntity,
+        orders: List<OrderItemEntity>,
+        legs: List<TrackingLegEntity>,
+    ): String {
+        shipment.title?.takeIf { it.isNotBlank() }?.let { return it }
+        orders.firstOrNull()?.let { first ->
+            if (orders.size == 1) return first.name
+            val more = orders.size - 1
+            return resources.getQuantityString(R.plurals.parcel_name_more_items, more, first.name, more)
+        }
+        return newestTrackingNumber(legs) ?: resources.getString(R.string.parcel)
     }
-    return newestTrackingNumber(legs) ?: "Parcel"
+
+    fun name(entry: ShipmentWithLegs): String = name(entry.shipment, entry.orders, entry.legs)
+}
+
+/** A [ParcelNamer] for the current locale; renewed when the configuration changes. */
+@Composable
+fun rememberParcelNamer(): ParcelNamer {
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    return remember(resources, configuration) { ParcelNamer(resources) }
 }
 
 /**

@@ -18,13 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.packatrack.core.model.JourneyStage
 import com.packatrack.feature.common.statusLabel
+import androidx.compose.ui.graphics.compositeOver
 import com.packatrack.feature.common.theme.carrierColor
+import com.packatrack.feature.common.theme.readableOn
+import com.packatrack.feature.common.theme.readableOnSurface
 import com.packatrack.feature.common.theme.statusColor
 import java.text.NumberFormat
 
@@ -32,13 +34,11 @@ import java.text.NumberFormat
 @Composable
 fun StatusPill(code: String?, modifier: Modifier = Modifier) {
     val color = statusColor(code)
-    val containerColor = when (code?.uppercase()) {
-        "DELIVERED" -> Color(0xFFE8F7EF)
-        "OUT_FOR_DELIVERY" -> Color(0xFFFFF3D6)
-        "EXCEPTION" -> Color(0xFFFDE8E8)
-        "IN_TRANSIT" -> Color(0xFFE0F2FE)
-        else -> MaterialTheme.colorScheme.primaryContainer
-    }
+    // A translucent wash of the status colour, like [CarrierChip]: fixed pastel fills looked right
+    // only in the light theme and showed as bright blocks on dark cards.
+    val containerColor = color.copy(alpha = 0.14f)
+    val surface = MaterialTheme.colorScheme.surface
+    val textColor = color.readableOn(containerColor.compositeOver(surface))
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -51,7 +51,7 @@ fun StatusPill(code: String?, modifier: Modifier = Modifier) {
         Text(
             statusLabel(code),
             style = MaterialTheme.typography.labelMedium,
-            color = color,
+            color = textColor,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -61,6 +61,8 @@ fun StatusPill(code: String?, modifier: Modifier = Modifier) {
 @Composable
 fun CarrierChip(carrierId: String?, name: String, modifier: Modifier = Modifier) {
     val color = carrierColor(carrierId)
+    val surface = MaterialTheme.colorScheme.surface
+    val textColor = color.readableOn(color.copy(alpha = 0.12f).compositeOver(surface))
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -73,7 +75,7 @@ fun CarrierChip(carrierId: String?, name: String, modifier: Modifier = Modifier)
         Text(
             name,
             style = MaterialTheme.typography.labelMedium,
-            color = color,
+            color = textColor,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -120,7 +122,7 @@ fun CarrierJourneyTracker(
                 Text(
                     stage.name,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (index <= reachedIndex) activeColor else MaterialTheme.colorScheme.outline,
+                    color = if (index <= reachedIndex) activeColor.readableOnSurface() else MaterialTheme.colorScheme.outline,
                     fontWeight = if (index == reachedIndex) FontWeight.SemiBold else FontWeight.Normal,
                     // First label hugs the left, last hugs the right, so the names line up with
                     // the segments above them.

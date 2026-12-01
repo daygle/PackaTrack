@@ -201,4 +201,34 @@
     <string name="settings_menu_appearance_subtitle">Tema, orden y fechas</string>
     <string name="settings_menu_backup_subtitle">Exportar o restaurar tus datos</string>
     <string name="settings_menu_about_subtitle">Versión y código fuente</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">¿Eliminar este paquete?</string>
+    <string name="confirm_delete_parcel_message">Se eliminarán «%1$s» y su historial de seguimiento. Esta acción no se puede deshacer.</string>
+    <string name="confirm_remove_courier_title">¿Quitar este número de seguimiento?</string>
+    <string name="confirm_remove_courier_message">%1$s y sus escaneos se quitarán de este paquete.</string>
+    <string name="remove">Quitar</string>
+    <string name="remove_item">Quitar artículo</string>
+    <string name="remove_courier">Quitar número de seguimiento</string>
+    <string name="open_order_link">Abrir enlace del pedido</string>
+    <string name="no_archived_parcels">Sin paquetes archivados</string>
+    <string name="no_archived_parcels_hint">Los paquetes que archives aparecerán aquí.</string>
+    <string name="number_already_tracked">Ya estás siguiendo este número.</string>
+    <string name="export_failed">No se pudo exportar la copia. Inténtalo de nuevo o elige otra ubicación.</string>
+    <string name="restore_failed">No se pudo restaurar la copia. Comprueba la frase de contraseña y el archivo.</string>
+    <string name="show_api_key">Mostrar clave de API</string>
+    <string name="hide_api_key">Ocultar clave de API</string>
+    <string name="refreshing">Actualizando…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="many">%1$s y %2$d más</item>
+        <item quantity="other">%1$s y %2$d más</item>
+    </plurals>
+    <string name="hours_short">%1$d h</string>
+    <string name="confirm_combine_title">¿Combinar estos paquetes?</string>
+    <string name="confirm_combine_message">«%1$s» se unirá a este paquete: sus transportistas, escaneos y artículos pasan aquí y desaparece de la lista.</string>
+    <string name="combine">Combinar</string>
+    <string name="archived_badge">Archivado</string>
 </resources>

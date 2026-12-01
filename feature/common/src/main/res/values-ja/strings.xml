@@ -195,4 +195,32 @@
     <string name="settings_menu_appearance_subtitle">テーマ・並び順・日付</string>
     <string name="settings_menu_backup_subtitle">データのエクスポートと復元</string>
     <string name="settings_menu_about_subtitle">バージョンとソースコード</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">この荷物を削除しますか？</string>
+    <string name="confirm_delete_parcel_message">「%1$s」と追跡履歴が削除されます。この操作は元に戻せません。</string>
+    <string name="confirm_remove_courier_title">この追跡番号を削除しますか？</string>
+    <string name="confirm_remove_courier_message">%1$s とそのスキャン履歴がこの荷物から削除されます。</string>
+    <string name="remove">削除</string>
+    <string name="remove_item">商品を削除</string>
+    <string name="remove_courier">追跡番号を削除</string>
+    <string name="open_order_link">注文リンクを開く</string>
+    <string name="no_archived_parcels">アーカイブ済みの荷物なし</string>
+    <string name="no_archived_parcels_hint">アーカイブした荷物はここに表示されます。</string>
+    <string name="number_already_tracked">この番号は既に追跡中です。</string>
+    <string name="export_failed">バックアップをエクスポートできませんでした。もう一度試すか、別の保存先を選んでください。</string>
+    <string name="restore_failed">バックアップを復元できませんでした。パスフレーズとファイルを確認してください。</string>
+    <string name="show_api_key">API キーを表示</string>
+    <string name="hide_api_key">API キーを隠す</string>
+    <string name="refreshing">更新中…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="other">%1$s 他%2$d件</item>
+    </plurals>
+    <string name="hours_short">%1$d時間</string>
+    <string name="confirm_combine_title">これらの荷物を統合しますか？</string>
+    <string name="confirm_combine_message">「%1$s」をこの荷物に統合します。配送業者・スキャン・商品はこちらに移り、元の荷物は一覧から削除されます。</string>
+    <string name="combine">統合</string>
+    <string name="archived_badge">アーカイブ済み</string>
 </resources>

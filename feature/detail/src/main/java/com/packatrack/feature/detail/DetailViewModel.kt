@@ -9,6 +9,7 @@ import com.packatrack.core.db.EventEntity
 import com.packatrack.core.db.ShipmentWithLegs
 import com.packatrack.core.model.Carrier
 import com.packatrack.core.model.RawResponse
+import com.packatrack.data.DisplayPrefs
 import com.packatrack.data.PrefsStore
 import com.packatrack.data.TrackingRepository
 import com.packatrack.data.TrackingRepository.RefreshOutcome
@@ -33,6 +34,12 @@ class DetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     val activeShipments: Flow<List<ShipmentWithLegs>> = repository.observeActive()
+
+    /** Archived parcels, offered alongside active ones when combining. */
+    val archivedShipments: Flow<List<ShipmentWithLegs>> = repository.observeArchived()
+
+    /** Date pattern and transit thresholds; follows changes made in Settings. */
+    val displayPrefs: Flow<DisplayPrefs> = prefs.observeDisplayPrefs()
 
     /**
      * Newest timestamped scan per courier leg: drives the overall-status recency vote so a
@@ -108,13 +115,21 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Refreshes in flight; see HomeViewModel. Adding a courier during a pull-to-refresh used to
+     * hide the indicator as soon as the first of the two finished. Main-thread only.
+     */
+    private var activeSyncs = 0
+
     private fun launchSync(block: suspend () -> RefreshOutcome) {
+        activeSyncs++
         _syncing.value = true
         perform {
             try {
                 Notifier.postChanges(context, block().notable)
             } finally {
-                _syncing.value = false
+                activeSyncs--
+                _syncing.value = activeSyncs > 0
             }
         }
     }
