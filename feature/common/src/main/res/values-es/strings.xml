@@ -68,14 +68,7 @@
     <string name="tab_tracking">Seguimiento</string>
     <string name="tab_numbers">Números</string>
     <string name="tab_items">Artículos</string>
-    <plurals name="events_count_label">
-        <item quantity="one">%1$d evento</item>
-        <item quantity="other">%1$d eventos</item>
-    </plurals>
-    <plurals name="items_count_label">
-        <item quantity="one">%1$d artículo</item>
-        <item quantity="other">%1$d artículos</item>
-    </plurals>
+    <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="scanning_updates">Buscando actualizaciones…</string>
     <string name="time_unknown">(hora desconocida)</string>
     <string name="days_in_transit_label">%1$s en tránsito</string>
@@ -83,11 +76,6 @@
     <string name="never">Nunca</string>
     <string name="checked_at">Comprobado %1$s</string>
     <string name="refresh_failed_at">No se pudo actualizar · comprobado %1$s</string>
-    <plurals name="couriers_count_label">
-        <item quantity="one">%1$d Transportista</item>
-        <item quantity="other">%1$d Transportistas</item>
-        <item quantity="many">%1$d de transportistas</item>
-    </plurals>
     <string name="add_courier_title">Añadir un transportista</string>
     <string name="add_courier_hint">Rastrea este mismo paquete con el número de otro proveedor.</string>
     <string name="duplicate_number_error">Ese número ya está en este paquete.</string>

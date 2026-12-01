@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -297,17 +296,26 @@ fun DetailScreen(
                 firstEventMs = firstEventMs,
                 newestEventMsByLeg = newestEventMsByLeg,
                 prefs = prefs,
-                onShowNumbers = { selectedTab = DetailTab.Numbers.ordinal },
             )
 
             PrimaryTabRow(selectedTabIndex = selectedTab) {
                 DetailTab.entries.forEachIndexed { index, tab ->
+                    val count = when (tab) {
+                        DetailTab.Tracking -> timelineRows.size
+                        DetailTab.Numbers -> legs.size
+                        DetailTab.Items -> orders.size
+                    }
                     Tab(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
                         text = {
+                            // The label carries the count, so it is visible whichever tab is open.
                             Text(
-                                stringResource(tab.labelRes),
+                                stringResource(
+                                    R.string.tab_label_with_count,
+                                    stringResource(tab.labelRes),
+                                    count,
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -431,7 +439,6 @@ private fun HeroSection(
     firstEventMs: Long?,
     newestEventMsByLeg: Map<Long, Long>,
     prefs: PrefsStore,
-    onShowNumbers: () -> Unit,
 ) {
     val shipment = entry?.shipment
     val legs = entry?.legs.orEmpty()
@@ -509,23 +516,6 @@ private fun HeroSection(
             } else {
                 ShipmentProgressTracker(status)
             }
-
-            Spacer(Modifier.height(16.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.Center,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                AssistChip(
-                    onClick = onShowNumbers,
-                    label = { Text(pluralStringResource(R.plurals.couriers_count_label, legs.size, legs.size)) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
         }
     }
 }
@@ -549,7 +539,7 @@ private fun TrackingTab(
 ) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         item(key = "tracking_toolbar") {
-            TabToolbar(pluralStringResource(R.plurals.events_count_label, rows.size, rows.size)) {
+            TabActions {
                 HistorySortMenu(sort, onSortChange)
             }
         }
@@ -598,7 +588,7 @@ private fun NumbersTab(
 ) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         item(key = "numbers_toolbar") {
-            TabToolbar(pluralStringResource(R.plurals.couriers_count_label, legs.size, legs.size)) {
+            TabActions {
                 AddButton(stringResource(R.string.add_courier_title), onAdd)
             }
         }
@@ -628,7 +618,7 @@ private fun ItemsTab(
 ) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         item(key = "items_toolbar") {
-            TabToolbar(pluralStringResource(R.plurals.items_count_label, orders.size, orders.size)) {
+            TabActions {
                 AddButton(stringResource(R.string.add_item_title), onAdd)
             }
         }
@@ -651,23 +641,18 @@ private fun ItemsTab(
 }
 
 /**
- * The row above a tab's list: what the tab holds, and the one action that adds to it. The tab
- * label already names the list, so this stays a quiet count.
+ * The one action a tab's list offers (sort, or add). The tab label above already carries the
+ * count, so this row holds nothing else.
  */
 @Composable
-private fun TabToolbar(label: String, action: @Composable () -> Unit) {
+private fun TabActions(action: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, top = 2.dp, end = 12.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
         action()
     }
 }
