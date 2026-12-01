@@ -60,13 +60,15 @@
     <string name="more">Plus</string>
     <string name="combine_with_another">Combiner le colis</string>
     <string name="delete_parcel">Supprimer le colis</string>
-    <string name="tracking_numbers_title">Numéros de suivi</string>
     <string name="items_title">Articles</string>
     <string name="no_items_hint">Aucun article lié. Ajoutez des articles ici pour suivre facilement les envois combinés.</string>
-    <string name="timeline_title">Chronologie</string>
     <string name="sort_history">Trier l\'historique</string>
     <string name="newest_first">Plus récent d\'abord</string>
     <string name="oldest_first">Plus ancien d\'abord</string>
+    <string name="tab_tracking">Suivi</string>
+    <string name="tab_numbers">Numéros</string>
+    <string name="tab_items">Articles</string>
+    <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="scanning_updates">Recherche de mises à jour…</string>
     <string name="time_unknown">(heure inconnue)</string>
     <string name="days_in_transit_label">%1$s en transit</string>
@@ -74,11 +76,6 @@
     <string name="never">Jamais</string>
     <string name="checked_at">Vérifié %1$s</string>
     <string name="refresh_failed_at">Actualisation impossible · vérifié %1$s</string>
-    <plurals name="couriers_count_label">
-        <item quantity="one">%1$d transporteur</item>
-        <item quantity="other">%1$d transporteurs</item>
-        <item quantity="many">%1$d de transporteurs</item>
-    </plurals>
     <string name="add_courier_title">Ajouter un transporteur</string>
     <string name="add_courier_hint">Suivre ce même colis avec un autre numéro de transporteur.</string>
     <string name="duplicate_number_error">Ce numéro est déjà associé à ce colis.</string>

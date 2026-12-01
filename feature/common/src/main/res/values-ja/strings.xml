@@ -56,13 +56,15 @@
     <string name="more">もっと見る</string>
     <string name="combine_with_another">荷物を統合</string>
     <string name="delete_parcel">荷物を削除</string>
-    <string name="tracking_numbers_title">追跡番号</string>
     <string name="items_title">商品</string>
     <string name="no_items_hint">リンクされた商品はありません。ここに商品を追加して、統合配送を簡単に追跡しましょう。</string>
-    <string name="timeline_title">タイムライン</string>
     <string name="sort_history">履歴を並べ替え</string>
     <string name="newest_first">最新順</string>
     <string name="oldest_first">古い順</string>
+    <string name="tab_tracking">追跡</string>
+    <string name="tab_numbers">番号</string>
+    <string name="tab_items">商品</string>
+    <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="scanning_updates">更新を検索中…</string>
     <string name="time_unknown">（時刻不明）</string>
     <string name="days_in_transit_label">%1$s配送中</string>
@@ -70,9 +72,6 @@
     <string name="never">未更新</string>
     <string name="checked_at">%1$s に確認</string>
     <string name="refresh_failed_at">更新できませんでした · %1$s に確認</string>
-    <plurals name="couriers_count_label">
-        <item quantity="other">%1$d配送業者</item>
-    </plurals>
     <string name="add_courier_title">配送業者を追加</string>
     <string name="add_courier_hint">別の配送業者で同じ荷物を追跡します。</string>
     <string name="duplicate_number_error">この番号は既にこの荷物に紐付いています。</string>

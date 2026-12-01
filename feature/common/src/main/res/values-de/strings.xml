@@ -58,13 +58,15 @@
     <string name="more">Mehr</string>
     <string name="combine_with_another">Paket zusammenführen</string>
     <string name="delete_parcel">Paket löschen</string>
-    <string name="tracking_numbers_title">Sendungsverfolgungsnummern</string>
     <string name="items_title">Artikel</string>
     <string name="no_items_hint">Keine Artikel verknüpft. Fügen Sie hier Artikel hinzu, um kombinierte Sendungen einfach zu verfolgen.</string>
-    <string name="timeline_title">Zeitachse</string>
     <string name="sort_history">Verlauf sortieren</string>
     <string name="newest_first">Neueste zuerst</string>
     <string name="oldest_first">Älteste zuerst</string>
+    <string name="tab_tracking">Verlauf</string>
+    <string name="tab_numbers">Nummern</string>
+    <string name="tab_items">Artikel</string>
+    <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="scanning_updates">Nach Updates suchen…</string>
     <string name="time_unknown">(Zeit unbekannt)</string>
     <string name="days_in_transit_label">%1$s unterwegs</string>
@@ -72,10 +74,6 @@
     <string name="never">Nie</string>
     <string name="checked_at">Geprüft %1$s</string>
     <string name="refresh_failed_at">Aktualisierung fehlgeschlagen · geprüft %1$s</string>
-    <plurals name="couriers_count_label">
-        <item quantity="one">%1$d Spedition</item>
-        <item quantity="other">%1$d Speditionen</item>
-    </plurals>
     <string name="add_courier_title">Spedition hinzufügen</string>
     <string name="add_courier_hint">Dieses Paket mit einer anderen Sendungsnummer verfolgen.</string>
     <string name="duplicate_number_error">Diese Nummer ist bereits mit diesem Paket verknüpft.</string>
