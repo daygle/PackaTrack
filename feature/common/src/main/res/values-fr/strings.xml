@@ -69,11 +69,11 @@
     <string name="tab_numbers">Numéros</string>
     <string name="tab_items">Articles</string>
     <plurals name="events_count_label">
-        <item quantity="one">1 événement</item>
+        <item quantity="one">%1$d événement</item>
         <item quantity="other">%1$d événements</item>
     </plurals>
     <plurals name="items_count_label">
-        <item quantity="one">1 article</item>
+        <item quantity="one">%1$d article</item>
         <item quantity="other">%1$d articles</item>
     </plurals>
     <string name="scanning_updates">Recherche de mises à jour…</string>
