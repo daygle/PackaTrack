@@ -65,7 +65,7 @@
     <string name="sort_history">Ordenar historial</string>
     <string name="newest_first">Más recientes primero</string>
     <string name="oldest_first">Más antiguos primero</string>
-    <string name="tab_tracking">Seguimiento</string>
+    <string name="tab_tracking">Rastreo</string>
     <string name="tab_numbers">Números</string>
     <string name="tab_items">Artículos</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
