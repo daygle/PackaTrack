@@ -7,6 +7,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -114,6 +116,38 @@ val MonoNumber: TextStyle = TextStyle(
 )
 
 /* ---------------- Status + carrier colours ---------------- */
+
+/** WCAG contrast ratio between two opaque colours. */
+internal fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/**
+ * This accent colour, darkened (on a light [background]) or lightened (on a dark one) just enough
+ * to read as text at WCAG AA ([minContrast], 4.5:1 for normal-size text).
+ *
+ * The brand amber, orange and emerald are bright enough for dots and bars, but as text on a white
+ * card they measured 2-3:1. Only the text is adjusted, so the colour coding stays recognisable.
+ * A translucent [background] is measured over [base].
+ */
+fun Color.readableOn(background: Color, base: Color = Color.White, minContrast: Float = 4.5f): Color {
+    val bg = if (background.alpha < 1f) background.compositeOver(base) else background
+    val target = if (bg.luminance() > 0.5f) Color.Black else Color.White
+    var step = 0
+    var result = this
+    while (contrastRatio(result.compositeOver(bg), bg) < minContrast && step < 20) {
+        step++
+        result = lerp(this, target, step / 20f)
+    }
+    return result
+}
+
+/** [readableOn] against the current theme's surface. */
+@Composable
+fun Color.readableOnSurface(): Color =
+    readableOn(MaterialTheme.colorScheme.surface)
 
 /**
  * Text colour for a "good" state (permission granted, battery unrestricted). The brand emerald is

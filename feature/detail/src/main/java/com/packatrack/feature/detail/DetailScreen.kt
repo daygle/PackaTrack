@@ -108,7 +108,12 @@ import com.packatrack.feature.common.components.ShipmentProgressTracker
 import com.packatrack.feature.common.components.StatusPill
 import com.packatrack.feature.common.daysInTransit
 import com.packatrack.feature.common.formatLocalDateTime
-import com.packatrack.feature.common.parcelName
+import com.packatrack.feature.common.ParcelNamer
+import com.packatrack.feature.common.rememberParcelNamer
+import com.packatrack.data.DisplayPrefs
+import com.packatrack.data.HistorySortOrder
+import com.packatrack.feature.common.theme.readableOn
+import androidx.compose.ui.graphics.compositeOver
 import com.packatrack.feature.common.theme.MonoNumber
 import com.packatrack.feature.common.theme.daysInTransitColor
 import com.packatrack.feature.common.theme.statusColor
@@ -125,7 +130,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.packatrack.feature.common.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import com.packatrack.data.PrefsStore
 
 /** A timeline entry that may combine duplicate scans from multiple carriers. */
 private data class TimelineDisplayEvent(
@@ -170,7 +174,10 @@ fun DetailScreen(
     val entry by entryFlow.collectAsStateWithLifecycle(initialValue = null)
     val timelineRaw by eventsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val changesRaw by changesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val allParcels by viewModel.activeShipments.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeParcels by viewModel.activeShipments.collectAsStateWithLifecycle(initialValue = emptyList())
+    val archivedParcels by viewModel.archivedShipments.collectAsStateWithLifecycle(initialValue = emptyList())
+    val displayPrefs by viewModel.displayPrefs.collectAsStateWithLifecycle(initialValue = viewModel.prefs.displayPrefs)
+    val namer = rememberParcelNamer()
     val newestEventMsByLeg by viewModel.newestEventMsByLeg.collectAsStateWithLifecycle(initialValue = emptyMap())
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
     val prefs = viewModel.prefs
@@ -179,14 +186,14 @@ fun DetailScreen(
     val orders = entry?.orders.orEmpty()
     val legById = remember(legs) { legs.associateBy { it.id } }
 
-    var historySort by remember { mutableStateOf(prefs.historySortOrder) }
+    var historySort by rememberSaveable { mutableStateOf(prefs.historySortOrder) }
     var selectedTab by rememberSaveable { mutableIntStateOf(DetailTab.Tracking.ordinal) }
     // One scroll position per tab, so coming back to a tab returns to where you were reading.
     val trackingListState = rememberLazyListState()
     val numbersListState = rememberLazyListState()
     val itemsListState = rememberLazyListState()
     val timeline = remember(timelineRaw, historySort, legById) {
-        val sorted = if (historySort == "oldest") timelineRaw.sortedBy { it.timeMs ?: 0L }
+        val sorted = if (historySort == HistorySortOrder.OLDEST_FIRST) timelineRaw.sortedBy { it.timeMs ?: 0L }
         else timelineRaw.sortedByDescending { it.timeMs ?: 0L }
         // Deduplicate scans from multiple carriers reporting the same event
         // (e.g. Cainiao + UBI Smart Parcel share the same API response).
@@ -200,7 +207,7 @@ fun DetailScreen(
             changesRaw.filter { it.type in timelineChangeTypes }
                 .forEach { add(TimelineItem.AppEvent(it)) }
         }
-        if (historySort == "oldest") {
+        if (historySort == HistorySortOrder.OLDEST_FIRST) {
             rows.sortedBy { it.timeMs ?: Long.MAX_VALUE }
         } else {
             rows.sortedByDescending { it.timeMs ?: Long.MIN_VALUE }
@@ -217,6 +224,7 @@ fun DetailScreen(
     var showEdit by rememberSaveable { mutableStateOf(value = false) }
     var responseLegId by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(value = false) }
+    var pendingCombineId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingRemoveLegId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // A leg that only repeats another courier's scans is left over from the old related-number
@@ -234,7 +242,7 @@ fun DetailScreen(
                 ),
                 trackingNumber = leg.trackingNumber,
                 response = rawResponses.rawResponseFor(leg.carrierId, leg.trackingNumber, leg.aliasNumbers),
-                datePattern = prefs.dateTimeFormat,
+                datePattern = displayPrefs.dateTimeFormat,
                 onDismiss = { responseLegId = null },
             )
         }
@@ -245,7 +253,7 @@ fun DetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        entry?.let { parcelName(it.shipment, it.orders, it.legs) } ?: stringResource(R.string.parcel),
+                        entry?.let { namer.name(it) } ?: stringResource(R.string.parcel),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -302,7 +310,8 @@ fun DetailScreen(
                 entry = entry,
                 firstEventMs = firstEventMs,
                 newestEventMsByLeg = newestEventMsByLeg,
-                prefs = prefs,
+                displayPrefs = displayPrefs,
+                namer = namer,
             )
 
             PrimaryTabRow(selectedTabIndex = selectedTab) {
@@ -355,7 +364,7 @@ fun DetailScreen(
                             historySort = order
                             prefs.historySortOrder = order
                         },
-                        datePattern = prefs.dateTimeFormat,
+                        datePattern = displayPrefs.dateTimeFormat,
                         listState = trackingListState,
                     )
 
@@ -400,7 +409,7 @@ fun DetailScreen(
             title = stringResource(R.string.confirm_delete_parcel_title),
             message = stringResource(
                 R.string.confirm_delete_parcel_message,
-                parcelName(deleteTarget.shipment, deleteTarget.orders, deleteTarget.legs),
+                namer.name(deleteTarget),
             ),
             confirmLabel = stringResource(R.string.delete),
             onConfirm = {
@@ -440,15 +449,41 @@ fun DetailScreen(
         )
     }
 
+    // Archived parcels can be combined too (a parcel archived early often turns out to be the
+    // other half of this one); they are listed after the active ones and labelled.
+    val combineCandidates = remember(activeParcels, archivedParcels, id) {
+        (activeParcels + archivedParcels).filter { it.shipment.id != id }
+    }
     if (showCombine) {
         CombineDialog(
-            candidates = allParcels.filter { it.shipment.id != id },
+            candidates = combineCandidates,
+            namer = namer,
             onDismiss = { showCombine = false },
             onCombine = { sourceId ->
                 showCombine = false
-                viewModel.combineInto(targetId = id, sourceId = sourceId)
+                pendingCombineId = sourceId
             },
         )
+    }
+    // Combining moves the other parcel's couriers, scans and items here and deletes it, with no
+    // undo, so a tap in the list asks once before doing it.
+    pendingCombineId?.let { sourceId ->
+        val source = combineCandidates.firstOrNull { it.shipment.id == sourceId }
+        if (source == null) {
+            pendingCombineId = null
+        } else {
+            ConfirmDialog(
+                title = stringResource(R.string.confirm_combine_title),
+                message = stringResource(R.string.confirm_combine_message, namer.name(source)),
+                confirmLabel = stringResource(R.string.combine),
+                destructive = false,
+                onConfirm = {
+                    pendingCombineId = null
+                    viewModel.combineInto(targetId = id, sourceId = sourceId)
+                },
+                onDismiss = { pendingCombineId = null },
+            )
+        }
     }
 
     if ((showAddOrder) && (shipment != null)) {
@@ -490,7 +525,8 @@ private fun HeroSection(
     entry: ShipmentWithLegs?,
     firstEventMs: Long?,
     newestEventMsByLeg: Map<Long, Long>,
-    prefs: PrefsStore,
+    displayPrefs: DisplayPrefs,
+    namer: ParcelNamer,
 ) {
     val shipment = entry?.shipment
     val legs = entry?.legs.orEmpty()
@@ -502,19 +538,21 @@ private fun HeroSection(
     val outerPadding = if (compact) 8.dp else 16.dp
     val innerPadding = if (compact) 12.dp else 24.dp
     val gap = if (compact) 8.dp else 16.dp
+    val heroContainer = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+    val heroBackground = heroContainer.compositeOver(MaterialTheme.colorScheme.background)
 
     Card(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = outerPadding),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+        colors = CardDefaults.cardColors(containerColor = heroContainer),
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(Modifier.padding(innerPadding), horizontalAlignment = Alignment.CenterHorizontally) {
             StatusPill(status)
             Spacer(Modifier.height(gap))
             Text(
-                entry?.let { parcelName(it.shipment, it.orders, it.legs) } ?: stringResource(R.string.parcel),
+                entry?.let { namer.name(it) } ?: stringResource(R.string.parcel),
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 3,
@@ -531,9 +569,9 @@ private fun HeroSection(
                 val days = daysInTransit(firstEventMs ?: shipment?.createdAt)
                 val transitColor = daysInTransitColor(
                     days,
-                    greenThreshold = prefs.transitGreenDays,
-                    yellowThreshold = prefs.transitYellowDays,
-                    orangeThreshold = prefs.transitOrangeDays,
+                    greenThreshold = displayPrefs.transitGreenDays,
+                    yellowThreshold = displayPrefs.transitYellowDays,
+                    orangeThreshold = displayPrefs.transitOrangeDays,
                 )
                 // Each icon+label pair is one unit so a wrap never strands an icon on its own.
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
@@ -542,14 +580,15 @@ private fun HeroSection(
                     Text(
                         stringResource(R.string.days_in_transit_label, pluralStringResource(R.plurals.day_count, days, days)),
                         style = MaterialTheme.typography.labelMedium,
-                        color = transitColor
+                        // Measured against the hero's tinted background, not plain white.
+                        color = transitColor.readableOn(heroBackground)
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                     Icon(Icons.Default.CloudSync, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        stringResource(R.string.last_updated_label, legs.mapNotNull { it.lastSyncAt }.maxOrNull()?.let { formatLocalDateTime(it, prefs.dateTimeFormat) } ?: stringResource(R.string.never)),
+                        stringResource(R.string.last_updated_label, legs.mapNotNull { it.lastSyncAt }.maxOrNull()?.let { formatLocalDateTime(it, displayPrefs.dateTimeFormat) } ?: stringResource(R.string.never)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -563,7 +602,7 @@ private fun HeroSection(
             if ((lastChecked != null) && legs.any { it.lastError != null }) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.refresh_failed_at, formatLocalDateTime(lastChecked, prefs.dateTimeFormat)),
+                    stringResource(R.string.refresh_failed_at, formatLocalDateTime(lastChecked, displayPrefs.dateTimeFormat)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -602,8 +641,8 @@ private enum class DetailTab(val labelRes: Int) {
 @Composable
 private fun TrackingTab(
     rows: List<TimelineItem>,
-    sort: String,
-    onSortChange: (String) -> Unit,
+    sort: HistorySortOrder,
+    onSortChange: (HistorySortOrder) -> Unit,
     datePattern: String,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -744,7 +783,7 @@ private fun AddButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HistorySortMenu(sort: String, onSortChange: (String) -> Unit) {
+private fun HistorySortMenu(sort: HistorySortOrder, onSortChange: (HistorySortOrder) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -753,13 +792,13 @@ private fun HistorySortMenu(sort: String, onSortChange: (String) -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.newest_first)) },
-                onClick = { onSortChange("newest"); open = false },
-                trailingIcon = { if (sort == "newest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+                onClick = { onSortChange(HistorySortOrder.NEWEST_FIRST); open = false },
+                trailingIcon = { if (sort == HistorySortOrder.NEWEST_FIRST) Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.oldest_first)) },
-                onClick = { onSortChange("oldest"); open = false },
-                trailingIcon = { if (sort == "oldest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+                onClick = { onSortChange(HistorySortOrder.OLDEST_FIRST); open = false },
+                trailingIcon = { if (sort == HistorySortOrder.OLDEST_FIRST) Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
             )
         }
     }
@@ -1166,6 +1205,7 @@ private fun AddCourierDialog(
 @Composable
 private fun CombineDialog(
     candidates: List<ShipmentWithLegs>,
+    namer: ParcelNamer,
     onDismiss: () -> Unit,
     onCombine: (sourceId: Long) -> Unit,
 ) {
@@ -1178,7 +1218,8 @@ private fun CombineDialog(
             if (candidates.isEmpty()) {
                 Text(stringResource(R.string.no_candidates_hint))
             } else {
-                Column {
+                // Scrolls: with many parcels the list ran past the bottom of the dialog.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         stringResource(R.string.combine_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -1186,14 +1227,22 @@ private fun CombineDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                     candidates.forEach { cand ->
-                        val label = parcelName(cand.shipment, cand.orders, cand.legs)
+                        val label = namer.name(cand)
                         OutlinedButton(
                             onClick = { onCombine(cand.shipment.id) },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (cand.shipment.archived) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.archived_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

@@ -44,10 +44,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -62,10 +63,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import android.util.Log
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -226,7 +223,13 @@ private fun TrackingScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
                             },
                             selected = interval == hours,
                         ) {
-                            Text("${hours}h", style = MaterialTheme.typography.labelSmall)
+                            // Localized ("24 h", "24時間"); one line so the five segments stay even.
+                            Text(
+                                stringResource(R.string.hours_short, hours),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
@@ -385,7 +388,7 @@ private fun CouriersScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
     val prefs = viewModel.prefs
     // The stored key is Keystore-encrypted; read it once rather than on every recomposition.
     var savedKey by remember { mutableStateOf(prefs.ausPostApiKey.orEmpty()) }
-    var key by remember { mutableStateOf(savedKey) }
+    val keyState = rememberTextFieldState(savedKey)
     // Masked by default like any credential, with a toggle to check what was pasted.
     var keyVisible by remember { mutableStateOf(false) }
 
@@ -395,15 +398,12 @@ private fun CouriersScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
                 title = stringResource(R.string.auspost),
                 subtitle = stringResource(R.string.auspost_hint),
             ) {
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
+                OutlinedSecureTextField(
+                    state = keyState,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.api_key_label)) },
-                    singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    textObfuscationMode = if (keyVisible) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                     trailingIcon = {
                         IconButton(onClick = { keyVisible = !keyVisible }) {
                             Icon(
@@ -417,14 +417,14 @@ private fun CouriersScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
                     onClick = {
                         // Saved trimmed: a pasted key often carries a trailing space or newline,
                         // which the carrier rejects. Untrimmed, it also kept the button enabled.
-                        val trimmed = key.trim()
+                        val trimmed = keyState.text.toString().trim()
                         prefs.ausPostApiKey = trimmed
                         savedKey = trimmed
-                        key = trimmed
+                        keyState.setTextAndPlaceCursorAtEnd(trimmed)
                     },
                     modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    enabled = key.trim() != savedKey,
+                    enabled = keyState.text.toString().trim() != savedKey,
                 ) {
                     Text(stringResource(R.string.save_credentials))
                 }

@@ -220,4 +220,15 @@
     <string name="show_api_key">Show API key</string>
     <string name="hide_api_key">Hide API key</string>
     <string name="refreshing">Refreshing…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s +%2$d more</item>
+        <item quantity="other">%1$s +%2$d more</item>
+    </plurals>
+    <string name="hours_short">%1$dh</string>
+    <string name="confirm_combine_title">Combine these parcels?</string>
+    <string name="confirm_combine_message">“%1$s” will be folded into this parcel: its couriers, scans and items move here and it is removed from the list.</string>
+    <string name="combine">Combine</string>
+    <string name="archived_badge">Archived</string>
 </resources>

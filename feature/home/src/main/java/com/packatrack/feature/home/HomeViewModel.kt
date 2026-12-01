@@ -41,6 +41,9 @@ class HomeViewModel @Inject constructor(
      */
     val newestEventMsByLeg = repository.observeLatestEventMsByLeg()
 
+    /** Date pattern and transit thresholds; follows changes made in Settings. */
+    val displayPrefs = prefs.observeDisplayPrefs()
+
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 

@@ -213,4 +213,14 @@
     <string name="show_api_key">API キーを表示</string>
     <string name="hide_api_key">API キーを隠す</string>
     <string name="refreshing">更新中…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="other">%1$s 他%2$d件</item>
+    </plurals>
+    <string name="hours_short">%1$d時間</string>
+    <string name="confirm_combine_title">これらの荷物を統合しますか？</string>
+    <string name="confirm_combine_message">「%1$s」をこの荷物に統合します。配送業者・スキャン・商品はこちらに移り、元の荷物は一覧から削除されます。</string>
+    <string name="combine">統合</string>
+    <string name="archived_badge">アーカイブ済み</string>
 </resources>

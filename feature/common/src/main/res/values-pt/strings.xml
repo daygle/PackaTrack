@@ -219,4 +219,16 @@
     <string name="show_api_key">Mostrar chave de API</string>
     <string name="hide_api_key">Ocultar chave de API</string>
     <string name="refreshing">Atualizando…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s + %2$d outro</item>
+        <item quantity="many">%1$s + %2$d outros</item>
+        <item quantity="other">%1$s + %2$d outros</item>
+    </plurals>
+    <string name="hours_short">%1$d h</string>
+    <string name="confirm_combine_title">Combinar estes pacotes?</string>
+    <string name="confirm_combine_message">“%1$s” será incorporado a este pacote: transportadoras, registros e itens vêm para cá e ele sai da lista.</string>
+    <string name="combine">Combinar</string>
+    <string name="archived_badge">Arquivado</string>
 </resources>

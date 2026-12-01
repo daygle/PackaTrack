@@ -213,4 +213,14 @@
     <string name="show_api_key">显示 API 密钥</string>
     <string name="hide_api_key">隐藏 API 密钥</string>
     <string name="refreshing">正在刷新…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="other">%1$s 等%2$d件</item>
+    </plurals>
+    <string name="hours_short">%1$d小时</string>
+    <string name="confirm_combine_title">合并这些包裹？</string>
+    <string name="confirm_combine_message">“%1$s”将并入此包裹：其快递、扫描记录和物品将移到这里，并从列表中移除。</string>
+    <string name="combine">合并</string>
+    <string name="archived_badge">已归档</string>
 </resources>

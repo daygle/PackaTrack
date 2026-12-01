@@ -89,7 +89,10 @@ import com.packatrack.feature.common.components.StatusPill
 import com.packatrack.feature.common.daysInTransit
 import com.packatrack.feature.common.formatLocalDateTime
 import com.packatrack.feature.common.newestLeg
-import com.packatrack.feature.common.parcelName
+import com.packatrack.feature.common.ParcelNamer
+import com.packatrack.feature.common.rememberParcelNamer
+import com.packatrack.data.DisplayPrefs
+import com.packatrack.feature.common.theme.readableOnSurface
 import com.packatrack.feature.common.theme.MonoNumber
 import com.packatrack.feature.common.theme.daysInTransitColor
 import com.packatrack.core.detect.CarrierDetector
@@ -115,7 +118,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.packatrack.core.db.EventEntity
-import com.packatrack.data.PrefsStore
 import com.packatrack.util.ConnectivityObserver
 import com.packatrack.util.NetworkConnectivityObserver
 
@@ -146,15 +148,17 @@ fun HomeScreen(
     val latestEvents by viewModel.latestEvents.collectAsStateWithLifecycle(initialValue = emptyMap())
     val newestEventMsByLeg by viewModel.newestEventMsByLeg.collectAsStateWithLifecycle(initialValue = emptyMap())
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
+    val displayPrefs by viewModel.displayPrefs.collectAsStateWithLifecycle(initialValue = viewModel.prefs.displayPrefs)
+    val namer = rememberParcelNamer()
 
     val currentShipments = if (selectedTab == 0) activeShipments else archivedShipments
     // Status is matched on the label the card shows ("Out for delivery"), not the internal code
     // ("OUT_FOR_DELIVERY"), so typing what you see finds the parcel in every language.
     val statusLabels = SEARCHABLE_STATUSES.associateWith { statusLabel(it) }
-    val filteredShipments = remember(currentShipments, searchQuery, sortOrder, latestEvents, firstEventTimes, newestEventMsByLeg, statusLabels) {
+    val filteredShipments = remember(currentShipments, searchQuery, sortOrder, latestEvents, firstEventTimes, newestEventMsByLeg, statusLabels, namer) {
         val query = searchQuery.trim()
         val filtered = if (query.isEmpty()) currentShipments else currentShipments.filter { entry ->
-            val title = parcelName(entry.shipment, entry.orders, entry.legs)
+            val title = namer.name(entry)
             val numbers = entry.legs.map { it.trackingNumber }
             val code = overallStatusCode(entry.legs, newestEventMsByLeg)
             val status = statusLabels[code] ?: code.orEmpty().replace('_', ' ')
@@ -165,7 +169,7 @@ fun HomeScreen(
         }
 
         when (sortOrder) {
-            ParcelSortOrder.NAME -> filtered.sortedBy { parcelName(it.shipment, it.orders, it.legs).lowercase() }
+            ParcelSortOrder.NAME -> filtered.sortedBy { namer.name(it).lowercase() }
             ParcelSortOrder.DATE_ADDED -> filtered.sortedByDescending { it.shipment.createdAt }
             ParcelSortOrder.LAST_ACTIVITY -> filtered.sortedByDescending { latestEvents[it.shipment.id]?.timeMs ?: 0L }
             // Oldest start first; same start time as the card's day count (first scan, else added).
@@ -384,7 +388,10 @@ fun HomeScreen(
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = syncing,
-            onRefresh = { viewModel.refreshAll(force = false) },
+            // A pull is as deliberate as the toolbar button, so it gets the same (manual) cooldown.
+            // With the background cooldown it skipped every number checked in the last ten
+            // minutes, so a pull often spun and changed nothing.
+            onRefresh = { viewModel.refreshAll(force = true) },
             modifier = Modifier.padding(padding)
         ) {
             LazyColumn(
@@ -405,7 +412,8 @@ fun HomeScreen(
                         latestEvent = latestEvents[entry.shipment.id],
                         hasNewActivity = hasNewActivity(entry.shipment.id),
                         newestEventMsByLeg = newestEventMsByLeg,
-                        prefs = viewModel.prefs,
+                        displayPrefs = displayPrefs,
+                        title = namer.name(entry),
                         onOpen = {
                             markActivitySeen(entry.shipment.id)
                             onOpenDetail(entry.shipment.id)
@@ -430,7 +438,7 @@ fun HomeScreen(
                 title = stringResource(R.string.confirm_delete_parcel_title),
                 message = stringResource(
                     R.string.confirm_delete_parcel_message,
-                    parcelName(target.shipment, target.orders, target.legs),
+                    namer.name(target),
                 ),
                 confirmLabel = stringResource(R.string.delete),
                 onConfirm = {
@@ -514,7 +522,8 @@ private fun ParcelCard(
     latestEvent: EventEntity?,
     hasNewActivity: Boolean,
     newestEventMsByLeg: Map<Long, Long>,
-    prefs: PrefsStore,
+    displayPrefs: DisplayPrefs,
+    title: String,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onArchive: () -> Unit,
@@ -527,14 +536,13 @@ private fun ParcelCard(
     // The newest leg, not the first added: adding a courier (a hand-off to the local carrier, a
     // second view) is how a parcel's number changes, so this is the one to show and to open.
     val primary = newestLeg(legs)
-    val title = parcelName(shipment, entry.orders, legs)
     val status = overallStatusCode(legs, newestEventMsByLeg)
     val days = daysInTransit(firstEventMs ?: shipment.createdAt)
     val transitColor = daysInTransitColor(
         days,
-        greenThreshold = prefs.transitGreenDays,
-        yellowThreshold = prefs.transitYellowDays,
-        orangeThreshold = prefs.transitOrangeDays,
+        greenThreshold = displayPrefs.transitGreenDays,
+        yellowThreshold = displayPrefs.transitYellowDays,
+        orangeThreshold = displayPrefs.transitOrangeDays,
     )
 
     // Parcels with tracking changes the user hasn't opened yet get an accent border, a tinted
@@ -585,7 +593,7 @@ private fun ParcelCard(
                 Text(
                     pluralStringResource(R.plurals.day_count, days, days),
                     style = MaterialTheme.typography.labelSmall,
-                    color = transitColor,
+                    color = transitColor.readableOnSurface(),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(transitColor.copy(alpha = 0.12f))
@@ -648,7 +656,7 @@ private fun ParcelCard(
                         )
                         // Formatted like the detail timeline, so a scan shows the same time on both
                         // screens: as the carrier reported it, not shifted into the device zone.
-                        TimeUtil.format(event.timeMs, prefs.dateTimeFormat)?.let { time ->
+                        TimeUtil.format(event.timeMs, displayPrefs.dateTimeFormat)?.let { time ->
                             Spacer(Modifier.weight(1f))
                             Text(
                                 time,
@@ -711,7 +719,7 @@ private fun ParcelCard(
                     Text(
                         stringResource(
                             if (failed) R.string.refresh_failed_at else R.string.checked_at,
-                            formatLocalDateTime(lastCheck, prefs.dateTimeFormat),
+                            formatLocalDateTime(lastCheck, displayPrefs.dateTimeFormat),
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = tint,

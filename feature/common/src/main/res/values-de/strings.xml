@@ -216,4 +216,15 @@
     <string name="show_api_key">API-Schlüssel anzeigen</string>
     <string name="hide_api_key">API-Schlüssel verbergen</string>
     <string name="refreshing">Wird aktualisiert…</string>
+
+    <!-- Parcel names, combine confirmation and interval labels. -->
+    <plurals name="parcel_name_more_items">
+        <item quantity="one">%1$s +%2$d weiterer</item>
+        <item quantity="other">%1$s +%2$d weitere</item>
+    </plurals>
+    <string name="hours_short">%1$d h</string>
+    <string name="confirm_combine_title">Diese Pakete zusammenführen?</string>
+    <string name="confirm_combine_message">„%1$s“ wird in dieses Paket übernommen: Kuriere, Scans und Artikel wandern hierher, und es verschwindet aus der Liste.</string>
+    <string name="combine">Zusammenführen</string>
+    <string name="archived_badge">Archiviert</string>
 </resources>
