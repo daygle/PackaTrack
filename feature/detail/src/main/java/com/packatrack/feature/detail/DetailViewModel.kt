@@ -108,13 +108,21 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Refreshes in flight; see HomeViewModel. Adding a courier during a pull-to-refresh used to
+     * hide the indicator as soon as the first of the two finished. Main-thread only.
+     */
+    private var activeSyncs = 0
+
     private fun launchSync(block: suspend () -> RefreshOutcome) {
+        activeSyncs++
         _syncing.value = true
         perform {
             try {
                 Notifier.postChanges(context, block().notable)
             } finally {
-                _syncing.value = false
+                activeSyncs--
+                _syncing.value = activeSyncs > 0
             }
         }
     }

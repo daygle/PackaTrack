@@ -198,4 +198,22 @@
     <string name="settings_menu_appearance_subtitle">Design, Sortierung und Datumsformat</string>
     <string name="settings_menu_backup_subtitle">Daten exportieren oder wiederherstellen</string>
     <string name="settings_menu_about_subtitle">Version und Quellcode</string>
+
+    <!-- Confirmations, accessibility labels and empty states added in the UI review. -->
+    <string name="confirm_delete_parcel_title">Dieses Paket löschen?</string>
+    <string name="confirm_delete_parcel_message">„%1$s“ und der Sendungsverlauf werden entfernt. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="confirm_remove_courier_title">Diese Sendungsnummer entfernen?</string>
+    <string name="confirm_remove_courier_message">%1$s und die zugehörigen Scans werden aus diesem Paket entfernt.</string>
+    <string name="remove">Entfernen</string>
+    <string name="remove_item">Artikel entfernen</string>
+    <string name="remove_courier">Sendungsnummer entfernen</string>
+    <string name="open_order_link">Bestelllink öffnen</string>
+    <string name="no_archived_parcels">Keine archivierten Pakete</string>
+    <string name="no_archived_parcels_hint">Archivierte Pakete werden hier angezeigt.</string>
+    <string name="number_already_tracked">Diese Nummer wird bereits verfolgt.</string>
+    <string name="export_failed">Backup konnte nicht exportiert werden. Erneut versuchen oder anderen Speicherort wählen.</string>
+    <string name="restore_failed">Backup konnte nicht wiederhergestellt werden. Passphrase und Datei prüfen.</string>
+    <string name="show_api_key">API-Schlüssel anzeigen</string>
+    <string name="hide_api_key">API-Schlüssel verbergen</string>
+    <string name="refreshing">Wird aktualisiert…</string>
 </resources>

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -60,7 +62,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import android.util.Log
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,6 +78,8 @@ import com.packatrack.data.BackupManager
 import com.packatrack.data.ParcelSortOrder
 import com.packatrack.data.security.AppLockAuthenticators
 import com.packatrack.feature.common.R
+import com.packatrack.feature.common.formatLocalDateTime
+import com.packatrack.feature.common.theme.successTextColor
 import com.packatrack.sync.EmailImportWorker
 import com.packatrack.sync.GmailAuth
 import com.packatrack.sync.SyncWorker
@@ -83,15 +91,21 @@ private val graceOptions = listOf(0, 30, 60, 300)
 private val greenOptions = listOf(7, 10, 15, 21, 30)
 private val yellowOptions = listOf(15, 21, 30, 45, 60)
 private val orangeOptions = listOf(30, 45, 60, 75, 90)
-// Each label is the pattern applied to a sample date, so the choice previews exactly.
 private val dateFormats = listOf(
-    "dd MMM yyyy, HH:mm" to "28 Aug 2026, 12:30",
-    "MMM dd, yyyy HH:mm" to "Aug 28, 2026 12:30",
-    "yyyy-MM-dd HH:mm" to "2026-08-28 12:30",
-    "dd/MM/yyyy HH:mm" to "28/08/2026 12:30",
+    "dd MMM yyyy, HH:mm",
+    "MMM dd, yyyy HH:mm",
+    "yyyy-MM-dd HH:mm",
+    "dd/MM/yyyy HH:mm",
 )
 
-private val statusGreen = Color(0xFF10B981)
+/**
+ * 28 Aug 2026, 12:30 local time: the sample each date-format choice is previewed with. Formatted
+ * at runtime so month names follow the device language; the labels were hard-coded English.
+ */
+private val dateFormatSampleMs: Long =
+    java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.AUGUST, 28, 12, 30, 0) }.timeInMillis
+
+private const val TAG = "SettingsSections"
 private const val GITHUB_URL = "https://github.com/daygle/PackaTrack"
 
 /** Routes a settings sub-page route key to its screen. */
@@ -140,12 +154,12 @@ private fun SystemStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel 
     }
 
     SettingsSubScreen(stringResource(R.string.system_status), onBack) {
-        SettingsCard(Icons.Default.Info, stringResource(R.string.system_status)) {
+        SettingsCard(Icons.Default.HealthAndSafety, stringResource(R.string.system_status)) {
             SettingsRow(
                 title = stringResource(R.string.notifications_permission),
                 subtitle = if (hasNotificationPermission) stringResource(R.string.granted)
                 else stringResource(R.string.denied_hint),
-                subtitleColor = if (hasNotificationPermission) statusGreen else MaterialTheme.colorScheme.error,
+                subtitleColor = if (hasNotificationPermission) successTextColor else MaterialTheme.colorScheme.error,
                 action = if (hasNotificationPermission) null else ({
                     TextButton(
                         onClick = {
@@ -171,7 +185,7 @@ private fun SystemStatusScreen(onBack: () -> Unit, viewModel: SettingsViewModel 
                 title = stringResource(R.string.battery_usage),
                 subtitle = if (isIgnoringBatteryOptimizations) stringResource(R.string.unrestricted)
                 else stringResource(R.string.optimized_hint),
-                subtitleColor = if (isIgnoringBatteryOptimizations) statusGreen else null,
+                subtitleColor = if (isIgnoringBatteryOptimizations) successTextColor else null,
                 action = if (isIgnoringBatteryOptimizations) null else ({
                     TextButton(
                         onClick = {
@@ -372,6 +386,8 @@ private fun CouriersScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
     // The stored key is Keystore-encrypted; read it once rather than on every recomposition.
     var savedKey by remember { mutableStateOf(prefs.ausPostApiKey.orEmpty()) }
     var key by remember { mutableStateOf(savedKey) }
+    // Masked by default like any credential, with a toggle to check what was pasted.
+    var keyVisible by remember { mutableStateOf(false) }
 
     SettingsSubScreen(stringResource(R.string.courier_access), onBack) {
         SettingsCard(Icons.Default.VpnKey, stringResource(R.string.courier_access)) {
@@ -386,11 +402,25 @@ private fun CouriersScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
                     label = { Text(stringResource(R.string.api_key_label)) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
+                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    trailingIcon = {
+                        IconButton(onClick = { keyVisible = !keyVisible }) {
+                            Icon(
+                                if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = stringResource(if (keyVisible) R.string.hide_api_key else R.string.show_api_key),
+                            )
+                        }
+                    },
                 )
                 Button(
                     onClick = {
-                        prefs.ausPostApiKey = key
-                        savedKey = key.trim()
+                        // Saved trimmed: a pasted key often carries a trailing space or newline,
+                        // which the carrier rejects. Untrimmed, it also kept the button enabled.
+                        val trimmed = key.trim()
+                        prefs.ausPostApiKey = trimmed
+                        savedKey = trimmed
+                        key = trimmed
                     },
                     modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -634,7 +664,8 @@ private fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
             CardDivider()
             SettingsBlockRow(title = stringResource(R.string.date_format)) {
                 Column {
-                    dateFormats.forEach { (pattern, label) ->
+                    dateFormats.forEach { pattern ->
+                        val label = formatLocalDateTime(dateFormatSampleMs, pattern)
                         SettingsChip(
                             selected = dateFormat == pattern,
                             onClick = {
@@ -667,6 +698,10 @@ private fun BackupScreen(onBack: () -> Unit) {
     // check (an error) rejects.
     val backupExportedMessage = stringResource(R.string.backup_exported)
     val backupRestoredMessage = stringResource(R.string.backup_restored)
+    // Shown instead of the raw exception text ("javax.crypto.AEADBadTagException", or an English
+    // fallback), which told the user nothing about what to do next.
+    val exportFailedMessage = stringResource(R.string.export_failed)
+    val restoreFailedMessage = stringResource(R.string.restore_failed)
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -681,7 +716,10 @@ private fun BackupScreen(onBack: () -> Unit) {
                         backupPassphraseState.clearText()
                         Toast.makeText(context, backupExportedMessage, Toast.LENGTH_SHORT).show()
                     }
-                    .onFailure { backupError = it.message ?: "Export failed" }
+                    .onFailure {
+                        Log.w(TAG, "Backup export failed", it)
+                        backupError = exportFailedMessage
+                    }
                 passphrase.fill('\u0000')
             }
         }
@@ -697,7 +735,10 @@ private fun BackupScreen(onBack: () -> Unit) {
                         restorePassphraseState.clearText()
                         Toast.makeText(context, backupRestoredMessage, Toast.LENGTH_SHORT).show()
                     }
-                    .onFailure { backupError = it.message ?: "Restore failed" }
+                    .onFailure {
+                        Log.w(TAG, "Backup restore failed", it)
+                        backupError = restoreFailedMessage
+                    }
                 passphrase.fill('\u0000')
             }
         }
@@ -709,6 +750,8 @@ private fun BackupScreen(onBack: () -> Unit) {
                 title = stringResource(R.string.portable_backup),
                 subtitle = stringResource(R.string.backup_hint),
             ) {
+                // Each passphrase sits directly above the button it unlocks. The restore field used
+                // to come after both buttons, so "Import File" looked disabled for no reason.
                 OutlinedSecureTextField(
                     state = backupPassphraseState,
                     label = { Text(stringResource(R.string.passphrase_label)) },
@@ -716,35 +759,30 @@ private fun BackupScreen(onBack: () -> Unit) {
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Button(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    enabled = backupPassphraseState.text.length >= BackupCodec.MIN_PASSPHRASE_LENGTH,
+                    onClick = { exportLauncher.launch("packatrack-backup.pktb") },
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Button(
-                        modifier = Modifier.weight(1f),
-                        enabled = backupPassphraseState.text.length >= BackupCodec.MIN_PASSPHRASE_LENGTH,
-                        onClick = { exportLauncher.launch("packatrack-backup.pktb") },
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(stringResource(R.string.export_file))
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        // A shorter passphrase can never open a backup; don't send the user through
-                        // the file picker only to be told so.
-                        enabled = restorePassphraseState.text.length >= BackupCodec.MIN_PASSPHRASE_LENGTH,
-                        onClick = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(stringResource(R.string.import_file))
-                    }
+                    Text(stringResource(R.string.export_file))
                 }
                 OutlinedSecureTextField(
                     state = restorePassphraseState,
                     label = { Text(stringResource(R.string.restore_passphrase_label)) },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
                 )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    // A shorter passphrase can never open a backup; don't send the user through
+                    // the file picker only to be told so.
+                    enabled = restorePassphraseState.text.length >= BackupCodec.MIN_PASSPHRASE_LENGTH,
+                    onClick = { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.import_file))
+                }
                 backupError?.let {
                     Text(
                         it,
@@ -780,7 +818,7 @@ private fun AboutScreen(onBack: () -> Unit) {
             val versionName = packageInfo?.versionName.orEmpty()
 
             SettingsRow(
-                title = "PackaTrack",
+                title = stringResource(R.string.app_name),
                 subtitle = stringResource(R.string.version_label, versionName),
             )
             CardDivider()
@@ -796,7 +834,7 @@ private fun AboutScreen(onBack: () -> Unit) {
                             }
                         },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.github_repo))
                     }
                 },
             )

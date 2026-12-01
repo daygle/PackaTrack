@@ -189,6 +189,6 @@ class HomeScreenTest {
 
         numberField.performTextClearance()
         numberField.performTextInput("CN123456789")
-        composeTestRule.onNodeWithText("That number is already on this parcel.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("You're already tracking this number.").assertIsDisplayed()
     }
 }

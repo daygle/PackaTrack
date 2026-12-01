@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +114,18 @@ val MonoNumber: TextStyle = TextStyle(
 )
 
 /* ---------------- Status + carrier colours ---------------- */
+
+/**
+ * Text colour for a "good" state (permission granted, battery unrestricted). The brand emerald is
+ * too light to read as text on a white surface (about 2.5:1), so the light theme uses a darker
+ * shade and the dark theme a lighter one.
+ */
+val successTextColor: Color
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFF047857) // emerald-700
+    } else {
+        Color(0xFF34D399) // emerald-400
+    }
 
 /** Dot / accent colour for a normalized status code. */
 fun statusColor(code: String?): Color = when (code?.uppercase()) {

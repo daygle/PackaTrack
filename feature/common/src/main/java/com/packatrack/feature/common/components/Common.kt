@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,13 +31,9 @@ import java.text.NumberFormat
 @Composable
 fun StatusPill(code: String?, modifier: Modifier = Modifier) {
     val color = statusColor(code)
-    val containerColor = when (code?.uppercase()) {
-        "DELIVERED" -> Color(0xFFE8F7EF)
-        "OUT_FOR_DELIVERY" -> Color(0xFFFFF3D6)
-        "EXCEPTION" -> Color(0xFFFDE8E8)
-        "IN_TRANSIT" -> Color(0xFFE0F2FE)
-        else -> MaterialTheme.colorScheme.primaryContainer
-    }
+    // A translucent wash of the status colour, like [CarrierChip]: fixed pastel fills looked right
+    // only in the light theme and showed as bright blocks on dark cards.
+    val containerColor = color.copy(alpha = 0.14f)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))

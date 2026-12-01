@@ -80,7 +80,15 @@ class HomeViewModel @Inject constructor(
         launchSync(block)
     }
 
+    /**
+     * Refreshes in flight. An add runs alongside a manual refresh, so a single boolean was cleared
+     * by whichever finished first and the spinner vanished while the other was still running.
+     * Only touched on the main thread (viewModelScope), so a plain counter is enough.
+     */
+    private var activeSyncs = 0
+
     private fun launchSync(block: suspend () -> RefreshOutcome) {
+        activeSyncs++
         _syncing.value = true
         viewModelScope.launch {
             try {
@@ -91,7 +99,8 @@ class HomeViewModel @Inject constructor(
                 Log.w("HomeViewModel", "Refresh failed", e)
             } finally {
                 // Always clear the flag or a single failure would disable every refresh control.
-                _syncing.value = false
+                activeSyncs--
+                _syncing.value = activeSyncs > 0
             }
         }
     }
