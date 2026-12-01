@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,7 +63,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -70,8 +74,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,6 +176,11 @@ fun DetailScreen(
     val legById = remember(legs) { legs.associateBy { it.id } }
 
     var historySort by remember { mutableStateOf(prefs.historySortOrder) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(DetailTab.Tracking.ordinal) }
+    // One scroll position per tab, so coming back to a tab returns to where you were reading.
+    val trackingListState = rememberLazyListState()
+    val numbersListState = rememberLazyListState()
+    val itemsListState = rememberLazyListState()
     val timeline = remember(timelineRaw, historySort, legById) {
         val sorted = if (historySort == "oldest") timelineRaw.sortedBy { it.timeMs ?: 0L }
         else timelineRaw.sortedByDescending { it.timeMs ?: 0L }
@@ -194,7 +205,6 @@ fun DetailScreen(
     val firstEventMs = remember(timelineRaw) { timelineRaw.mapNotNull { it.timeMs }.minOrNull() }
 
     var menuOpen by remember { mutableStateOf(value = false) }
-    var historySortMenuOpen by remember { mutableStateOf(false) }
     var showAddCourier by remember { mutableStateOf(value = false) }
     var showAddOrder by remember { mutableStateOf(value = false) }
     var editingOrder by remember { mutableStateOf<OrderItemEntity?>(null) }
@@ -273,31 +283,62 @@ fun DetailScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = syncing,
-            onRefresh = { viewModel.refresh(id) },
-            modifier = Modifier.padding(padding)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                item(key = "hero") {
-                    HeroSection(entry, firstEventMs, newestEventMsByLeg, prefs)
-                }
+            // Status and progress describe the whole parcel, not one tab, so they stay put while
+            // the tab below changes. Keeping them out of the scrolling list is what puts scans in
+            // view without scrolling past the couriers and items first.
+            HeroSection(
+                entry = entry,
+                firstEventMs = firstEventMs,
+                newestEventMsByLeg = newestEventMsByLeg,
+                prefs = prefs,
+                onShowNumbers = { selectedTab = DetailTab.Numbers.ordinal },
+            )
 
-                item(key = "couriers_title") {
-                    SectionHeader(
-                        title = stringResource(R.string.tracking_numbers_title),
-                        count = legs.size
-                    ) { showAddCourier = true }
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
+                DetailTab.entries.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = {
+                            Text(
+                                stringResource(tab.labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
                 }
-                items(legs, key = { "leg_${it.id}" }) { leg ->
-                    CourierRow(
-                        leg = leg,
-                        canRemove = legs.size > 1,
-                        onOpenSite = {
+            }
+
+            PullToRefreshBox(
+                isRefreshing = syncing,
+                onRefresh = { viewModel.refresh(id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when (DetailTab.entries[selectedTab]) {
+                    DetailTab.Tracking -> TrackingTab(
+                        rows = timelineRows,
+                        sort = historySort,
+                        onSortChange = { order ->
+                            historySort = order
+                            prefs.historySortOrder = order
+                        },
+                        datePattern = prefs.dateTimeFormat,
+                        listState = trackingListState,
+                    )
+
+                    DetailTab.Numbers -> NumbersTab(
+                        legs = legs,
+                        onAdd = { showAddCourier = true },
+                        onOpenSite = { leg ->
                             Carrier.fromId(leg.carrierId)?.let { carrier ->
                                 runCatching {
                                     context.startActivity(
@@ -306,98 +347,24 @@ fun DetailScreen(
                                 }
                             }
                         },
-                        onRemove = { viewModel.removeCourier(leg.id) },
-                        onShowResponse = { responseLegId = leg.id },
+                        onRemove = { leg -> viewModel.removeCourier(leg.id) },
+                        onShowResponse = { leg -> responseLegId = leg.id },
+                        listState = numbersListState,
                     )
-                }
 
-                item(key = "orders_title") {
-                    SectionHeader(
-                        title = stringResource(R.string.items_title),
-                        count = orders.size
-                    ) { showAddOrder = true }
-                }
-                if (orders.isEmpty()) {
-                    item(key = "orders_empty") {
-                        EmptySectionText(stringResource(R.string.no_items_hint))
-                    }
-                } else {
-                    item(key = "orders_card") {
-                        OrderCard(
-                            orders = orders,
-                            onOpenLink = { order ->
-                                order.orderUrl?.let(::webUriOrNull)?.let { uri ->
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                                }
-                            },
-                            onEdit = { order -> editingOrder = order },
-                            onRemove = { orderId -> viewModel.removeOrder(orderId) },
-                        )
-                    }
-                }
-
-                item(key = "timeline_title") {
-                    SectionHeader(
-                        title = stringResource(R.string.timeline_title),
-                        count = timelineRows.size,
-                        action = {
-                            Box {
-                                IconButton(onClick = { historySortMenuOpen = true }) {
-                                    Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort_history), modifier = Modifier.size(20.dp))
-                                }
-                                DropdownMenu(expanded = historySortMenuOpen, onDismissRequest = { historySortMenuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.newest_first)) },
-                                        onClick = {
-                                            historySort = "newest"
-                                            prefs.historySortOrder = "newest"
-                                            historySortMenuOpen = false
-                                        },
-                                        trailingIcon = { if (historySort == "newest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.oldest_first)) },
-                                        onClick = {
-                                            historySort = "oldest"
-                                            prefs.historySortOrder = "oldest"
-                                            historySortMenuOpen = false
-                                        },
-                                        trailingIcon = { if (historySort == "oldest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
-                                    )
-                                }
+                    DetailTab.Items -> ItemsTab(
+                        orders = orders,
+                        onAdd = { showAddOrder = true },
+                        onOpenLink = { order ->
+                            order.orderUrl?.let(::webUriOrNull)?.let { uri ->
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                             }
-                        }
+                        },
+                        onEdit = { order -> editingOrder = order },
+                        onRemove = { order -> viewModel.removeOrder(order.id) },
+                        listState = itemsListState,
                     )
                 }
-                if (timelineRows.isEmpty()) {
-                    item(key = "timeline_empty") {
-                        EmptySectionText(stringResource(R.string.scanning_updates))
-                    }
-                }
-                itemsIndexed(timelineRows, key = { _, item -> item.key }) { index, item ->
-                    val isLast = index == timelineRows.lastIndex
-                    when (item) {
-                        is TimelineItem.Scan -> TimelineRow(
-                            time = TimeUtil.format(item.timeMs, prefs.dateTimeFormat)
-                                ?: stringResource(R.string.time_unknown),
-                            description = item.event.description,
-                            location = item.event.location,
-                            statusCode = item.event.statusCode,
-                            carriers = item.event.carriers,
-                            isLast = isLast,
-                        )
-                        // The app's own action, labelled as such so it is not mistaken for a scan.
-                        is TimelineItem.AppEvent -> TimelineRow(
-                            time = formatLocalDateTime(item.change.createdAt, prefs.dateTimeFormat),
-                            description = appChangeText(item.change),
-                            location = stringResource(R.string.app_name),
-                            statusCode = null,
-                            carriers = emptyList(),
-                            isLast = isLast,
-                        )
-                    }
-                }
-                item(key = "footer") { Spacer(Modifier.height(40.dp)) }
             }
         }
     }
@@ -464,6 +431,7 @@ private fun HeroSection(
     firstEventMs: Long?,
     newestEventMsByLeg: Map<Long, Long>,
     prefs: PrefsStore,
+    onShowNumbers: () -> Unit,
 ) {
     val shipment = entry?.shipment
     val legs = entry?.legs.orEmpty()
@@ -549,7 +517,7 @@ private fun HeroSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 AssistChip(
-                    onClick = {},
+                    onClick = onShowNumbers,
                     label = { Text(pluralStringResource(R.plurals.couriers_count_label, legs.size, legs.size)) },
                     shape = RoundedCornerShape(12.dp),
                     colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
@@ -562,36 +530,181 @@ private fun HeroSection(
     }
 }
 
+/** The parcel's tabs: scans first, because that is what a parcel is opened to read. */
+private enum class DetailTab(val labelRes: Int) {
+    Tracking(R.string.tab_tracking),
+    Numbers(R.string.tab_numbers),
+    Items(R.string.tab_items),
+}
+
+/** The scan history, with the order the app itself recorded mixed in. */
 @Composable
-private fun SectionHeader(title: String, count: Int = 0, action: (@Composable () -> Unit)? = null, onAdd: (() -> Unit)? = null) {
+private fun TrackingTab(
+    rows: List<TimelineItem>,
+    sort: String,
+    onSortChange: (String) -> Unit,
+    datePattern: String,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize(), state = listState) {
+        item(key = "tracking_toolbar") {
+            TabToolbar(pluralStringResource(R.plurals.events_count_label, rows.size, rows.size)) {
+                HistorySortMenu(sort, onSortChange)
+            }
+        }
+        if (rows.isEmpty()) {
+            item(key = "tracking_empty") {
+                EmptySectionText(stringResource(R.string.scanning_updates))
+            }
+        }
+        itemsIndexed(rows, key = { _, item -> item.key }) { index, item ->
+            val isLast = index == rows.lastIndex
+            when (item) {
+                is TimelineItem.Scan -> TimelineRow(
+                    time = TimeUtil.format(item.timeMs, datePattern)
+                        ?: stringResource(R.string.time_unknown),
+                    description = item.event.description,
+                    location = item.event.location,
+                    statusCode = item.event.statusCode,
+                    carriers = item.event.carriers,
+                    isLast = isLast,
+                )
+                // The app's own action, labelled as such so it is not mistaken for a scan.
+                is TimelineItem.AppEvent -> TimelineRow(
+                    time = formatLocalDateTime(item.change.createdAt, datePattern),
+                    description = appChangeText(item.change),
+                    location = stringResource(R.string.app_name),
+                    statusCode = null,
+                    carriers = emptyList(),
+                    isLast = isLast,
+                )
+            }
+        }
+        item(key = "tracking_footer") { Spacer(Modifier.height(40.dp)) }
+    }
+}
+
+/** This parcel's courier numbers, one card each. */
+@Composable
+private fun NumbersTab(
+    legs: List<TrackingLegEntity>,
+    onAdd: () -> Unit,
+    onOpenSite: (TrackingLegEntity) -> Unit,
+    onRemove: (TrackingLegEntity) -> Unit,
+    onShowResponse: (TrackingLegEntity) -> Unit,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize(), state = listState) {
+        item(key = "numbers_toolbar") {
+            TabToolbar(pluralStringResource(R.plurals.couriers_count_label, legs.size, legs.size)) {
+                AddButton(stringResource(R.string.add_courier_title), onAdd)
+            }
+        }
+        items(legs, key = { "leg_${it.id}" }) { leg ->
+            CourierRow(
+                leg = leg,
+                canRemove = legs.size > 1,
+                onOpenSite = { onOpenSite(leg) },
+                onRemove = { onRemove(leg) },
+                onShowResponse = { onShowResponse(leg) },
+            )
+        }
+        item(key = "numbers_footer") { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** The items carried in this parcel, all in one card. */
+@Composable
+private fun ItemsTab(
+    orders: List<OrderItemEntity>,
+    onAdd: () -> Unit,
+    onOpenLink: (OrderItemEntity) -> Unit,
+    onEdit: (OrderItemEntity) -> Unit,
+    onRemove: (OrderItemEntity) -> Unit,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize(), state = listState) {
+        item(key = "items_toolbar") {
+            TabToolbar(pluralStringResource(R.plurals.items_count_label, orders.size, orders.size)) {
+                AddButton(stringResource(R.string.add_item_title), onAdd)
+            }
+        }
+        if (orders.isEmpty()) {
+            item(key = "items_empty") {
+                EmptySectionText(stringResource(R.string.no_items_hint))
+            }
+        } else {
+            item(key = "orders_card") {
+                OrderCard(
+                    orders = orders,
+                    onOpenLink = onOpenLink,
+                    onEdit = onEdit,
+                    onRemove = onRemove,
+                )
+            }
+        }
+        item(key = "items_footer") { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/**
+ * The row above a tab's list: what the tab holds, and the one action that adds to it. The tab
+ * label already names the list, so this stays a quiet count.
+ */
+@Composable
+private fun TabToolbar(label: String, action: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(start = 20.dp, top = 2.dp, end = 12.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        if (count > 0) {
-            Text(
-                count.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        action()
+    }
+}
+
+@Composable
+private fun AddButton(label: String, onClick: () -> Unit) {
+    // The button keeps its 48dp touch target; only the circle drawn inside it is 32dp.
+    IconButton(onClick = onClick) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Add, contentDescription = label, modifier = Modifier.size(18.dp))
         }
-        action?.invoke()
-        if (onAdd != null) {
-            IconButton(
-                onClick = onAdd,
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-            }
+    }
+}
+
+@Composable
+private fun HistorySortMenu(sort: String, onSortChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort_history), modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.newest_first)) },
+                onClick = { onSortChange("newest"); open = false },
+                trailingIcon = { if (sort == "newest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.oldest_first)) },
+                onClick = { onSortChange("oldest"); open = false },
+                trailingIcon = { if (sort == "oldest") Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+            )
         }
     }
 }
@@ -615,7 +728,7 @@ private fun OrderCard(
     orders: List<OrderItemEntity>,
     onOpenLink: (OrderItemEntity) -> Unit,
     onEdit: (OrderItemEntity) -> Unit,
-    onRemove: (Long) -> Unit,
+    onRemove: (OrderItemEntity) -> Unit,
 ) {
     Card(
         Modifier
@@ -633,7 +746,7 @@ private fun OrderCard(
                 order = order,
                 onOpenLink = { onOpenLink(order) },
                 onEdit = { onEdit(order) },
-                onRemove = { onRemove(order.id) },
+                onRemove = { onRemove(order) },
             )
         }
     }

@@ -56,13 +56,20 @@
     <string name="more">更多</string>
     <string name="combine_with_another">合并包裹</string>
     <string name="delete_parcel">删除包裹</string>
-    <string name="tracking_numbers_title">追踪号码</string>
     <string name="items_title">商品</string>
     <string name="no_items_hint">暂无关联商品。在此添加商品，轻松追踪合并包裹。</string>
-    <string name="timeline_title">时间线</string>
     <string name="sort_history">排序历史</string>
     <string name="newest_first">最新优先</string>
     <string name="oldest_first">最早优先</string>
+    <string name="tab_tracking">追踪</string>
+    <string name="tab_numbers">号码</string>
+    <string name="tab_items">商品</string>
+    <plurals name="events_count_label">
+        <item quantity="other">%1$d 个事件</item>
+    </plurals>
+    <plurals name="items_count_label">
+        <item quantity="other">%1$d 件商品</item>
+    </plurals>
     <string name="scanning_updates">正在扫描更新…</string>
     <string name="time_unknown">（时间未知）</string>
     <string name="days_in_transit_label">%1$s运输中</string>

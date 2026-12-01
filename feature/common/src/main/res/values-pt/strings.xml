@@ -60,13 +60,22 @@
     <string name="more">Mais</string>
     <string name="combine_with_another">Combinar pacote</string>
     <string name="delete_parcel">Excluir pacote</string>
-    <string name="tracking_numbers_title">Números de rastreamento</string>
     <string name="items_title">Itens</string>
     <string name="no_items_hint">Nenhum item vinculado. Adicione itens aqui para rastrear envios combinados facilmente.</string>
-    <string name="timeline_title">Linha do tempo</string>
     <string name="sort_history">Ordenar histórico</string>
     <string name="newest_first">Mais recente primeiro</string>
     <string name="oldest_first">Mais antigo primeiro</string>
+    <string name="tab_tracking">Rastreio</string>
+    <string name="tab_numbers">Números</string>
+    <string name="tab_items">Itens</string>
+    <plurals name="events_count_label">
+        <item quantity="one">1 evento</item>
+        <item quantity="other">%1$d eventos</item>
+    </plurals>
+    <plurals name="items_count_label">
+        <item quantity="one">1 item</item>
+        <item quantity="other">%1$d itens</item>
+    </plurals>
     <string name="scanning_updates">Procurando atualizações…</string>
     <string name="time_unknown">(horário desconhecido)</string>
     <string name="days_in_transit_label">%1$s em trânsito</string>
