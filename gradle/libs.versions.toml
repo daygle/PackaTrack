@@ -24,7 +24,7 @@ googleApiClient = "2.9.2"
 googleHttpClient = "2.2.0"
 googleGmail = "v1-rev20261106-2.9.2"
 playServicesAuth = "22.0.0"
-hilt = "2.60.1"
+hilt = "2.61"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
