@@ -33,7 +33,7 @@
 - **Networking**: OkHttp 5.5.1
 - **Background Work**: WorkManager
 - **DI**: Hilt
-- **Build**: Gradle 9.9.3 (wrapper) with Android Gradle Plugin 9.5.3, run on JDK 25
+- **Build**: Gradle 9.9.4 (wrapper) with Android Gradle Plugin 9.5.3, run on JDK 25
 
 ---
 

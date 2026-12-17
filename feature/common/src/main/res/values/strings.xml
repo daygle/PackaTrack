@@ -231,4 +231,20 @@
     <string name="confirm_combine_message">“%1$s” will be folded into this parcel: its couriers, scans and items move here and it is removed from the list.</string>
     <string name="combine">Combine</string>
     <string name="archived_badge">Archived</string>
+    <!-- Multi-select actions on the parcel list. -->
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="select_parcel">Select parcel</string>
+    <plurals name="parcels_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_title">
+        <item quantity="one">Delete %1$d parcel?</item>
+        <item quantity="other">Delete %1$d parcels?</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_message">
+        <item quantity="one">%1$d parcel and its tracking history will be removed. This can\'t be undone.</item>
+        <item quantity="other">%1$d parcels and their tracking history will be removed. This can\'t be undone.</item>
+    </plurals>
 </resources>

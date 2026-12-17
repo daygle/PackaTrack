@@ -231,4 +231,20 @@
     <string name="confirm_combine_message">«%1$s» se unirá a este paquete: sus transportistas, escaneos y artículos pasan aquí y desaparece de la lista.</string>
     <string name="combine">Combinar</string>
     <string name="archived_badge">Archivado</string>
+    <!-- Multi-select actions on the parcel list. -->
+    <string name="select_all">Seleccionar todo</string>
+    <string name="clear_selection">Borrar selección</string>
+    <string name="select_parcel">Seleccionar paquete</string>
+    <plurals name="parcels_selected">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_title">
+        <item quantity="one">¿Eliminar %1$d paquete?</item>
+        <item quantity="other">¿Eliminar %1$d paquetes?</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_message">
+        <item quantity="one">Se eliminará %1$d paquete y su historial de seguimiento. Esta acción no se puede deshacer.</item>
+        <item quantity="other">Se eliminarán %1$d paquetes y su historial de seguimiento. Esta acción no se puede deshacer.</item>
+    </plurals>
 </resources>
