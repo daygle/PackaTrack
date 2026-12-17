@@ -1,9 +1,10 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 
 package com.packatrack.feature.home
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -12,8 +13,10 @@ import androidx.compose.ui.semantics.semantics
 import com.packatrack.feature.common.components.ConfirmDialog
 import com.packatrack.feature.common.components.CourierPicker
 import com.packatrack.feature.common.statusLabel
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +40,16 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -114,6 +120,9 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -137,7 +146,9 @@ fun HomeScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: Active, 1: Archived
-    var pendingDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedIds by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet<Long>()) }
+    var pendingDeleteIds by rememberSaveable(stateSaver = LongListSaver) { mutableStateOf(emptyList<Long>()) }
+    var pendingDeleteLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(ParcelSortOrder.fromKey(viewModel.prefs.sortOrder)) }
     var showSortMenu by remember { mutableStateOf(false) }
 
@@ -152,6 +163,18 @@ fun HomeScreen(
     val namer = rememberParcelNamer()
 
     val currentShipments = if (selectedTab == 0) activeShipments else archivedShipments
+    val selectedShipments = currentShipments.filter { it.shipment.id in selectedIds }
+    val selectionMode = selectedShipments.isNotEmpty()
+
+    // Drop selections for parcels that disappeared (for example after a sync merged them).
+    // Wait for a non-empty list so restored state is not cleared before the database emits.
+    LaunchedEffect(currentShipments, selectedIds) {
+        if (currentShipments.isNotEmpty() && selectedIds.isNotEmpty()) {
+            val present = currentShipments.mapTo(HashSet()) { it.shipment.id }
+            if (!present.containsAll(selectedIds)) selectedIds = selectedIds.intersect(present)
+        }
+    }
+
     // Status is matched on the label the card shows ("Out for delivery"), not the internal code
     // ("OUT_FOR_DELIVERY"), so typing what you see finds the parcel in every language.
     val statusLabels = SEARCHABLE_STATUSES.associateWith { statusLabel(it) }
@@ -184,18 +207,33 @@ fun HomeScreen(
         }
     }
 
+    val allFilteredSelected = filteredShipments.isNotEmpty() && filteredShipments.all { it.shipment.id in selectedIds }
+
     var showAddDialog by rememberSaveable { mutableStateOf(initialNumber != null) }
 
     fun closeSearch() {
         showSearch = false
         searchQuery = ""
     }
-    // Back closes the search field first, as it does in other apps, instead of leaving the screen.
-    BackHandler(enabled = showSearch) { closeSearch() }
+    fun clearSelection() {
+        selectedIds = emptySet()
+    }
+    fun requestDelete(shipments: List<ShipmentWithLegs>) {
+        pendingDeleteIds = shipments.map { it.shipment.id }
+        pendingDeleteLabel = shipments.singleOrNull()?.let { namer.name(it) }
+    }
+    fun dismissDelete() {
+        pendingDeleteIds = emptyList()
+        pendingDeleteLabel = null
+    }
+    // Back leaves selection mode first, then closes the search field instead of the screen.
+    BackHandler(enabled = selectionMode || showSearch) {
+        if (selectionMode) clearSelection() else closeSearch()
+    }
     val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(showSearch) {
-        // Opening search should put the cursor in the field; otherwise it takes a second tap.
-        if (showSearch) runCatching { searchFocus.requestFocus() }
+    LaunchedEffect(showSearch, selectionMode) {
+        // Opening search, or returning from selection, puts the cursor in the field.
+        if (showSearch && !selectionMode) runCatching { searchFocus.requestFocus() }
     }
 
     // First launch after install: treat the existing tracking history as already seen so
@@ -228,6 +266,62 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             Column {
+                if (selectionMode) {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { clearSelection() }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_selection))
+                            }
+                        },
+                        title = {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.parcels_selected,
+                                    selectedShipments.size,
+                                    selectedShipments.size,
+                                ),
+                            )
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { selectedIds = filteredShipments.mapTo(HashSet()) { it.shipment.id } },
+                                enabled = filteredShipments.isNotEmpty() && !allFilteredSelected,
+                            ) {
+                                Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all))
+                            }
+                            val archiveSelected = selectedShipments.any { !it.shipment.archived }
+                            IconButton(
+                                onClick = {
+                                    val ids = selectedShipments.map { it.shipment.id }
+                                    clearSelection()
+                                    viewModel.setArchived(ids, archived = archiveSelected)
+                                },
+                            ) {
+                                Icon(
+                                    if (archiveSelected) Icons.Default.Archive else Icons.Default.Unarchive,
+                                    contentDescription = stringResource(
+                                        if (archiveSelected) R.string.archive else R.string.unarchive,
+                                    ),
+                                )
+                            }
+                            IconButton(
+                                onClick = { requestDelete(selectedShipments) },
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.delete),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                } else {
                 TopAppBar(
                     title = {
                         if (showSearch) {
@@ -372,17 +466,20 @@ fun HomeScreen(
                         text = { Text(stringResource(R.string.tab_archived)) }
                     )
                 }
+                }
             }
         },
         floatingActionButton = {
-            // Icon only: the label took a row of the list for a word the ＋ already says.
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("home_add_parcel_fab"),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_parcel))
+            if (!selectionMode) {
+                // Icon only: the label took a row of the list for a word the ＋ already says.
+                FloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("home_add_parcel_fab"),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_parcel))
+                }
             }
         },
     ) { padding ->
@@ -414,11 +511,22 @@ fun HomeScreen(
                         newestEventMsByLeg = newestEventMsByLeg,
                         displayPrefs = displayPrefs,
                         title = namer.name(entry),
-                        onOpen = {
-                            markActivitySeen(entry.shipment.id)
-                            onOpenDetail(entry.shipment.id)
+                        isSelectionMode = selectionMode,
+                        isSelected = entry.shipment.id in selectedIds,
+                        onClick = {
+                            if (selectionMode) {
+                                selectedIds = if (entry.shipment.id in selectedIds) {
+                                    selectedIds - entry.shipment.id
+                                } else {
+                                    selectedIds + entry.shipment.id
+                                }
+                            } else {
+                                markActivitySeen(entry.shipment.id)
+                                onOpenDetail(entry.shipment.id)
+                            }
                         },
-                        onDelete = { pendingDeleteId = entry.shipment.id },
+                        onLongClick = { selectedIds = selectedIds + entry.shipment.id },
+                        onDelete = { requestDelete(listOf(entry)) },
                         onArchive = { viewModel.setArchived(entry.shipment.id, !entry.shipment.archived) },
                         onRefresh = { viewModel.refreshShipment(entry.shipment.id) },
                     )
@@ -427,27 +535,30 @@ fun HomeScreen(
         }
     }
 
-    // Deleting removes the parcel and its whole history, so it is confirmed first: the menu item
+    // Deleting removes the parcel(s) and whole history, so it is confirmed first: the menu item
     // sits right under Archive, and one slip used to lose the parcel for good.
-    pendingDeleteId?.let { deleteId ->
-        val target = (activeShipments + archivedShipments).firstOrNull { it.shipment.id == deleteId }
-        if (target == null) {
-            pendingDeleteId = null
-        } else {
-            ConfirmDialog(
-                title = stringResource(R.string.confirm_delete_parcel_title),
-                message = stringResource(
-                    R.string.confirm_delete_parcel_message,
-                    namer.name(target),
-                ),
-                confirmLabel = stringResource(R.string.delete),
-                onConfirm = {
-                    pendingDeleteId = null
-                    viewModel.delete(deleteId)
-                },
-                onDismiss = { pendingDeleteId = null },
-            )
-        }
+    if (pendingDeleteIds.isNotEmpty()) {
+        val singleName = pendingDeleteLabel.takeIf { pendingDeleteIds.size == 1 }
+        ConfirmDialog(
+            title = if (singleName != null) {
+                stringResource(R.string.confirm_delete_parcel_title)
+            } else {
+                pluralStringResource(R.plurals.confirm_delete_parcels_title, pendingDeleteIds.size, pendingDeleteIds.size)
+            },
+            message = if (singleName != null) {
+                stringResource(R.string.confirm_delete_parcel_message, singleName)
+            } else {
+                pluralStringResource(R.plurals.confirm_delete_parcels_message, pendingDeleteIds.size, pendingDeleteIds.size)
+            },
+            confirmLabel = stringResource(R.string.delete),
+            onConfirm = {
+                val ids = pendingDeleteIds
+                dismissDelete()
+                clearSelection()
+                viewModel.delete(ids)
+            },
+            onDismiss = { dismissDelete() },
+        )
     }
 
     if (showAddDialog) {
@@ -464,6 +575,16 @@ fun HomeScreen(
         )
     }
 }
+
+private val LongSetSaver = listSaver<Set<Long>, Long>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
+private val LongListSaver = listSaver<List<Long>, Long>(
+    save = { it },
+    restore = { it },
+)
 
 /** Status codes a search can match by their on-screen label; see [statusLabel]. */
 private val SEARCHABLE_STATUSES = listOf(
@@ -524,13 +645,18 @@ private fun ParcelCard(
     newestEventMsByLeg: Map<Long, Long>,
     displayPrefs: DisplayPrefs,
     title: String,
-    onOpen: () -> Unit,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDelete: () -> Unit,
     onArchive: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(value = false) }
     val context = LocalContext.current
+    val selectLabel = stringResource(R.string.select_parcel)
+    val shape = RoundedCornerShape(20.dp)
     val shipment = entry.shipment
     val legs = entry.legs
     // The newest leg, not the first added: adding a courier (a hand-off to the local carrier, a
@@ -548,26 +674,47 @@ private fun ParcelCard(
     // Parcels with tracking changes the user hasn't opened yet get an accent border, a tinted
     // surface, and a bell beside the title. Opening the parcel clears the highlight.
     Card(
-        onClick = onOpen,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 16.dp)
+            .clip(shape)
+            .combinedClickable(
+                role = if (isSelectionMode) Role.Checkbox else Role.Button,
+                onLongClickLabel = if (isSelectionMode) null else selectLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .semantics {
+                if (isSelectionMode) toggleableState = ToggleableState(isSelected)
+            },
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (hasNewActivity) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.surface
+            containerColor = when {
+                isSelected -> MaterialTheme.colorScheme.primaryContainer
+                hasNewActivity -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                else -> MaterialTheme.colorScheme.surface
             }
         ),
         border = androidx.compose.foundation.BorderStroke(
-            if (hasNewActivity) 1.5.dp else 1.dp,
-            if (hasNewActivity) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            when {
+                isSelected -> 2.dp
+                hasNewActivity -> 1.5.dp
+                else -> 1.dp
+            },
+            if (isSelected || hasNewActivity) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         )
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasNewActivity) {
+                if (isSelectionMode) {
+                    Icon(
+                        if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                } else if (hasNewActivity) {
                     Icon(
                         Icons.Outlined.NotificationsActive,
                         contentDescription = stringResource(R.string.new_activity),
@@ -599,44 +746,46 @@ private fun ParcelCard(
                         .background(transitColor.copy(alpha = 0.12f))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.width(4.dp))
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.actions), tint = MaterialTheme.colorScheme.outline)
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Default.Refresh, null) },
-                            text = { Text(stringResource(R.string.refresh)) },
-                            onClick = { menuOpen = false; onRefresh() },
-                        )
-                        primary?.let { leg ->
-                            Carrier.fromId(leg.carrierId)?.let { carrier ->
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
-                                    text = { Text(stringResource(R.string.view_on_web)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, carrier.publicUrl(leg.trackingNumber).toUri()),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
+                if (!isSelectionMode) {
+                    Spacer(Modifier.width(4.dp))
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.actions), tint = MaterialTheme.colorScheme.outline)
                         }
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(if (shipment.archived) Icons.Default.Unarchive else Icons.Default.Archive, null) },
-                            text = { Text(stringResource(if (shipment.archived) R.string.unarchive else R.string.archive)) },
-                            onClick = { menuOpen = false; onArchive() },
-                        )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                            text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; onDelete() },
-                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                                text = { Text(stringResource(R.string.refresh)) },
+                                onClick = { menuOpen = false; onRefresh() },
+                            )
+                            primary?.let { leg ->
+                                Carrier.fromId(leg.carrierId)?.let { carrier ->
+                                    DropdownMenuItem(
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+                                        text = { Text(stringResource(R.string.view_on_web)) },
+                                        onClick = {
+                                            menuOpen = false
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, carrier.publicUrl(leg.trackingNumber).toUri()),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(if (shipment.archived) Icons.Default.Unarchive else Icons.Default.Archive, null) },
+                                text = { Text(stringResource(if (shipment.archived) R.string.unarchive else R.string.archive)) },
+                                onClick = { menuOpen = false; onArchive() },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; onDelete() },
+                            )
+                        }
                     }
                 }
             }

@@ -67,13 +67,23 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun delete(shipmentId: Long) {
-        viewModelScope.launch { repository.delete(shipmentId) }
+    fun delete(shipmentId: Long) = delete(listOf(shipmentId))
+
+    fun delete(shipmentIds: Collection<Long>) {
+        if (shipmentIds.isEmpty()) return
+        viewModelScope.launch {
+            shipmentIds.distinct().forEach { repository.delete(it) }
+        }
     }
 
-    fun setArchived(shipmentId: Long, archived: Boolean) {
+    fun setArchived(shipmentId: Long, archived: Boolean) = setArchived(listOf(shipmentId), archived)
+
+    fun setArchived(shipmentIds: Collection<Long>, archived: Boolean) {
+        if (shipmentIds.isEmpty()) return
         viewModelScope.launch {
-            if (archived) repository.archive(shipmentId) else repository.unarchive(shipmentId)
+            shipmentIds.distinct().forEach { id ->
+                if (archived) repository.archive(id) else repository.unarchive(id)
+            }
         }
     }
 

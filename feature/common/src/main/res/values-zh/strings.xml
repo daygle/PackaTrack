@@ -223,4 +223,17 @@
     <string name="confirm_combine_message">“%1$s”将并入此包裹：其快递、扫描记录和物品将移到这里，并从列表中移除。</string>
     <string name="combine">合并</string>
     <string name="archived_badge">已归档</string>
+    <!-- Multi-select actions on the parcel list. -->
+    <string name="select_all">全选</string>
+    <string name="clear_selection">清除选择</string>
+    <string name="select_parcel">选择包裹</string>
+    <plurals name="parcels_selected">
+        <item quantity="other">已选择 %1$d 件</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_title">
+        <item quantity="other">删除 %1$d 个包裹？</item>
+    </plurals>
+    <plurals name="confirm_delete_parcels_message">
+        <item quantity="other">%1$d 个包裹及其追踪记录将被删除。此操作无法撤销。</item>
+    </plurals>
 </resources>
