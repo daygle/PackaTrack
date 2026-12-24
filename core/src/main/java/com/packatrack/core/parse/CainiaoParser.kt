@@ -31,7 +31,8 @@ object CainiaoParser {
     fun parse(json: String): Snapshot? {
         val root = runCatching { JSONObject(json) }.getOrNull()
         if (root == null) {
-            android.util.Log.w("CainiaoParser", "Failed to parse JSON: ${json.take(200)}")
+            // Never log the body: it can carry delivery details (see HttpTrackingFetcher.debug).
+            android.util.Log.w("CainiaoParser", "Response is not JSON (${json.length} chars)")
             return null
         }
 
@@ -39,7 +40,7 @@ object CainiaoParser {
         root.optJSONArray("module")?.let { modules ->
             for (i in 0 until modules.length()) {
                 val pkg = modules.optJSONObject(i) ?: continue
-                val number = firstNonBlank(pkg, "mailNo", "mailNoList", "trackingNumber", "trackingNo", "waybillNo")
+                val number = JsonUtil.firstString(pkg, "mailNo", "mailNoList", "trackingNumber", "trackingNo", "waybillNo")
                     ?: continue
                 extract(number, pkg)?.let { return it }
             }
@@ -48,7 +49,7 @@ object CainiaoParser {
         // Shapes A/B - {"data":{"<number>":{..}}}
         val data = root.optJSONObject("data")
         if (data == null || data.length() == 0) {
-            android.util.Log.d("CainiaoParser", "No data in response: ${json.take(300)}")
+            android.util.Log.d("CainiaoParser", "No package data in response (${json.length} chars)")
             return null
         }
 
@@ -64,25 +65,25 @@ object CainiaoParser {
         val relatedNumbers = linkedSetOf<String>()
         val latestTrackingNumber = listOf(
             "latestTrackingNumber", "latestTrackingNo", "lastMileTrackingNumber", "lastMileTrackingNo",
-        ).firstNotNullOfOrNull { key -> pkg.optString(key).takeIf { it.isNotBlank() && it != number } }
+        ).firstNotNullOfOrNull { key -> JsonUtil.stringOr(pkg, key)?.takeIf { it != number } }
             ?: LATEST_NUMBER_LABEL.find(pkg.toString())?.groupValues?.getOrNull(1)
         latestTrackingNumber?.let(relatedNumbers::add)
         // The live global response carries the downstream/last-mile number in `copyRealMailNo`
         // (already clean) and `realMailNo` (labelled, e.g. "Latest Tracking Number:\t36YPH…").
-        pkg.optString("copyRealMailNo").takeIf { it.isNotBlank() && it != number }?.let(relatedNumbers::add)
-        pkg.optString("realMailNo").takeIf { it.isNotBlank() }?.let { labelled ->
+        JsonUtil.stringOr(pkg, "copyRealMailNo")?.takeIf { it != number }?.let(relatedNumbers::add)
+        JsonUtil.stringOr(pkg, "realMailNo")?.let { labelled ->
             TRAILING_NUMBER.find(labelled.trim())?.groupValues?.getOrNull(1)
                 ?.takeIf { it != number }?.let(relatedNumbers::add)
         }
         listOf("trackingNumber", "trackingNo", "mailNo", "waybillNo", "waybillNumber", "lastMileTrackingNo", "lastMileTrackingNumber")
             .forEach { key ->
-                pkg.optString(key).takeIf { it.isNotBlank() && it != number }?.let(relatedNumbers::add)
+                JsonUtil.stringOr(pkg, key)?.takeIf { it != number }?.let(relatedNumbers::add)
             }
         pkg.optJSONArray("alternateArticles")?.let { articles ->
             for (i in 0 until articles.length()) {
                 when (val value = articles.opt(i)) {
-                    is JSONObject -> listOf("trackingNumber", "trackingNo", "mailNo", "waybillNo", "waybillNumber")
-                        .firstNotNullOfOrNull { key -> value.optString(key).takeIf { it.isNotBlank() } }
+                    is JSONObject -> JsonUtil
+                        .firstString(value, "trackingNumber", "trackingNo", "mailNo", "waybillNo", "waybillNumber")
                         ?.takeIf { it != number }?.let(relatedNumbers::add)
                     is String -> value.takeIf { it.isNotBlank() && it != number }?.let(relatedNumbers::add)
                 }
@@ -116,16 +117,16 @@ object CainiaoParser {
                     val n = nodes.optJSONObject(i) ?: continue
                     events += TrackingEvent(
                         trackingNumber = number,
-                        timeMs = TimeUtil.parse(n.optString("time")),
-                        description = n.optString("description").ifBlank { "Update" },
-                        location = n.optString("location").takeIf { it.isNotBlank() },
-                        statusCode = n.optString("status").takeIf { it.isNotBlank() },
+                        timeMs = TimeUtil.parse(JsonUtil.stringOr(n, "time")),
+                        description = JsonUtil.stringOr(n, "description") ?: "Update",
+                        location = JsonUtil.stringOr(n, "location"),
+                        statusCode = JsonUtil.stringOr(n, "status"),
                     )
                 }
             }
         }
 
-        if (events.isEmpty() && (firstNonBlank(pkg, "status", "statusDesc") == null)) return null
+        if (events.isEmpty() && (JsonUtil.firstString(pkg, "status", "statusDesc") == null)) return null
 
         events.sortByDescending { it.timeMs ?: Long.MAX_VALUE }
 
@@ -138,7 +139,7 @@ object CainiaoParser {
             val stages = info.optJSONArray("progressPointList")?.let { points ->
                 (0 until points.length()).mapNotNull { i ->
                     val point = points.optJSONObject(i) ?: return@mapNotNull null
-                    point.optString("pointName").trim().takeIf { it.isNotEmpty() }
+                    JsonUtil.stringOr(point, "pointName")?.trim()
                         ?.let { name -> JourneyStage(name, reached = point.optBoolean("light")) }
                 }
             }.orEmpty()
@@ -157,18 +158,18 @@ object CainiaoParser {
     private fun detailEvent(number: String, d: JSONObject): TrackingEvent {
         // The live endpoint reports `time` as epoch millis alongside a `timeStr`; older shapes
         // use a formatted `time` string. TimeUtil.parse handles both numbers and strings.
-        val time = firstNonBlank(d, "time", "timeStr")
+        val time = JsonUtil.firstString(d, "time", "timeStr")
         return TrackingEvent(
             trackingNumber = number,
             timeMs = TimeUtil.parse(time),
-            description = firstNonBlank(d, "desc", "standerdDesc", "statusDesc", "status") ?: "Update",
+            description = JsonUtil.firstString(d, "desc", "standerdDesc", "statusDesc", "status") ?: "Update",
             // Live scans carry no city/country key at all: the facility is only in the
             // square-bracketed prefix of `standerdDesc` ("[Shatian Town] Departed from
             // sorting center"), so without this every scan loses its location.
-            location = firstNonBlank(d, "city", "country", "location", "areaName")
-                ?: BRACKET_CITY.find(d.optString("standerdDesc"))?.groupValues?.getOrNull(1)
+            location = JsonUtil.firstString(d, "city", "country", "location", "areaName")
+                ?: JsonUtil.stringOr(d, "standerdDesc")?.let(BRACKET_CITY::find)?.groupValues?.getOrNull(1)
                     ?.trim()?.takeIf { it.isNotEmpty() },
-            statusCode = mapCode(firstNonBlank(d, "actionCode", "standStillCode", "status", "standerdDesc")),
+            statusCode = mapCode(JsonUtil.firstString(d, "actionCode", "standStillCode", "status", "standerdDesc")),
         )
     }
 
@@ -197,7 +198,7 @@ object CainiaoParser {
             // "UNDELIVERABLE" and "DELIVERY_UNSUCCESSFUL" contain DELIVER but mean the opposite,
             // so they must be claimed before the delivered bucket below.
             c.contains("UNDELIVER") || c.contains("NOT_DELIVERED") ||
-                c.contains("UNSUCCESSFUL_DELIVER") || c.contains("DELIVERY_FAIL") -> "EXCEPTION"
+                c.contains("UNSUCCESSFUL_DELIVER") -> "EXCEPTION"
             // Delivered ("SIGNED" as its own word, so e.g. "ASSIGNED" does not match)
             SIGNED.containsMatchIn(c) || c.contains("DELIVER") -> "DELIVERED"
             c.contains("LAST_MILE") -> "OUT_FOR_DELIVERY"
@@ -221,9 +222,6 @@ object CainiaoParser {
         BOT_CHECK_MARKERS.any { body.contains(it, ignoreCase = true) }
 
     private val BOT_CHECK_MARKERS = listOf("captcha", "punish", "x5sec", "verify")
-
-    private fun firstNonBlank(obj: JSONObject, vararg keys: String): String? =
-        keys.firstNotNullOfOrNull { JsonUtil.stringOr(obj, it) }
 
     private val SIGNED = Regex("(^|[^A-Z])SIGNED")
     /** Facility name in the leading brackets of `standerdDesc`, e.g. "[Shatian Town] Departed". */

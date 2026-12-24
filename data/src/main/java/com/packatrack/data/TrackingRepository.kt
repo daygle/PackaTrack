@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,7 +51,6 @@ class TrackingRepository @Inject constructor(
     private val orders = db.orderDao()
     private val events = db.eventDao()
     private val changes = db.changeDao()
-    private val refreshMutex = Mutex()
 
     /**
      * Last raw payload per courier number, for the troubleshooting view on a parcel. Session
@@ -70,12 +68,15 @@ class TrackingRepository @Inject constructor(
 
     fun observeActive(): Flow<List<ShipmentWithLegs>> = shipments.observeActiveWithLegs()
     fun observeArchived(): Flow<List<ShipmentWithLegs>> = shipments.observeArchivedWithLegs()
-    fun observeRecentChanges(): Flow<List<ChangeEntity>> = changes.observeRecent()
     fun observeShipment(id: Long): Flow<ShipmentWithLegs?> = shipments.observeWithLegs(id)
     fun observeEvents(shipmentId: Long): Flow<List<EventEntity>> = events.observeForShipment(shipmentId)
 
     /** Changes the app itself recorded for one parcel, newest first (shown in its timeline). */
     fun observeChangesFor(shipmentId: Long): Flow<List<ChangeEntity>> = changes.observeFor(shipmentId)
+
+    /** Time of the newest recorded change per parcel (shipmentId -> ms), for "new activity". */
+    fun observeLatestChangeTimes(): Flow<Map<Long, Long>> =
+        changes.observeLatestByShipment().map { rows -> rows.associate { it.shipmentId to it.latestMs } }
 
     /** Earliest scan time per shipment (shipmentId -> first event ms), for "days in transit". */
     fun observeFirstEventTimes(): Flow<Map<Long, Long>> =
@@ -108,7 +109,7 @@ class TrackingRepository @Inject constructor(
         title: String?,
         orderUrl: String?,
         carrierOverride: Carrier?,
-    ): Long = refreshMutex.withLock { addShipmentUnlocked(rawNumber, title, orderUrl, carrierOverride) }
+    ): Long = trackingDataMutex.withLock { addShipmentUnlocked(rawNumber, title, orderUrl, carrierOverride) }
 
     private suspend fun addShipmentUnlocked(
         rawNumber: String,
@@ -139,35 +140,36 @@ class TrackingRepository @Inject constructor(
         val carriersToAdd = if (carrierOverride != null) listOf(carrierOverride) else {
             detectedCarriers.ifEmpty { listOf(Carrier.CAINIAO) }
         }
-        val shipmentId = shipments.insert(
-            ShipmentEntity(createdAt = now),
-        )
-        carriersToAdd.forEach { detected ->
-            legs.insert(
-                TrackingLegEntity(
-                    shipmentId = shipmentId,
-                    trackingNumber = number,
-                    carrierId = detected.id,
-                    createdAt = now,
-                ),
-            )
-        }
-        // Record the order this parcel started as (name and/or link), if either was given.
         val orderName = title?.takeIf { it.isNotBlank() }
         val orderLink = orderUrl?.takeIf { it.isNotBlank() }
-        if ((orderName != null) || (orderLink != null)) {
-            orders.insert(
-                OrderItemEntity(
-                    shipmentId = shipmentId,
-                    name = orderName ?: "Item",
-                    orderUrl = orderLink,
-                    createdAt = now,
-                ),
-            )
-        }
         // Each auto-created leg (one per matching carrier) is polled by the caller's first
-        // refresh, so this method only sets up the rows.
-        return shipmentId
+        // refresh, so this method only sets up the rows - all of them or none, so an interrupted
+        // add cannot leave a parcel with no courier.
+        return db.withTransaction {
+            val shipmentId = shipments.insert(ShipmentEntity(createdAt = now))
+            carriersToAdd.forEach { detected ->
+                legs.insert(
+                    TrackingLegEntity(
+                        shipmentId = shipmentId,
+                        trackingNumber = number,
+                        carrierId = detected.id,
+                        createdAt = now,
+                    ),
+                )
+            }
+            // Record the order this parcel started as (name and/or link), if either was given.
+            if ((orderName != null) || (orderLink != null)) {
+                orders.insert(
+                    OrderItemEntity(
+                        shipmentId = shipmentId,
+                        name = orderName ?: "Item",
+                        orderUrl = orderLink,
+                        createdAt = now,
+                    ),
+                )
+            }
+            shipmentId
+        }
     }
 
     /** Adds another order carried inside a parcel (e.g. after a Cainiao consolidation). */
@@ -205,7 +207,7 @@ class TrackingRepository @Inject constructor(
         shipmentId: Long,
         rawNumber: String,
         carrierOverride: Carrier?,
-    ): Long = refreshMutex.withLock { addCourierUnlocked(shipmentId, rawNumber, carrierOverride) }
+    ): Long = trackingDataMutex.withLock { addCourierUnlocked(shipmentId, rawNumber, carrierOverride) }
 
     private suspend fun addCourierUnlocked(
         shipmentId: Long,
@@ -270,7 +272,7 @@ class TrackingRepository @Inject constructor(
     }
 
     /** Removes one courier leg (and its scans) from a parcel. */
-    suspend fun removeCourier(legId: Long) = refreshMutex.withLock {
+    suspend fun removeCourier(legId: Long) = trackingDataMutex.withLock {
         db.withTransaction {
             events.deleteForLeg(legId)
             legs.deleteById(legId)
@@ -288,7 +290,7 @@ class TrackingRepository @Inject constructor(
      *
      * @return the change recorded for each removed leg, so the caller can notify about them.
      */
-    suspend fun removeDuplicateLegs(shipmentId: Long): List<ChangeEntity> = refreshMutex.withLock {
+    suspend fun removeDuplicateLegs(shipmentId: Long): List<ChangeEntity> = trackingDataMutex.withLock {
         val allLegs = legs.legsForShipment(shipmentId)
         if (allLegs.size < 2) return@withLock emptyList()
         val scansByLeg = events.eventsForLegs(allLegs.map { it.id })
@@ -311,16 +313,21 @@ class TrackingRepository @Inject constructor(
         val label = parcelLabel(shipmentId)
         val now = System.currentTimeMillis()
         val recorded = mutableListOf<ChangeEntity>()
+        // Kept up to date as aliases are added: one leg can absorb several duplicates, and each
+        // update must build on the previous one rather than on the row read at the start.
+        val survivors = allLegs.associateByTo(HashMap()) { it.id }
         db.withTransaction {
             for (duplicate in duplicates) {
-                val survivor = allLegs.first { it.id == duplicate.survivorLegId }
+                val survivor = survivors.getValue(duplicate.survivorLegId)
                 val aliases = (survivor.aliasNumbers.split(',') + duplicate.trackingNumber)
                     .map { it.trim() }
                     .filter { it.isNotEmpty() && it != survivor.trackingNumber }
                     .distinct()
                     .joinToString(",")
                 if (aliases != survivor.aliasNumbers) {
-                    legs.update(survivor.copy(aliasNumbers = aliases))
+                    val updated = survivor.copy(aliasNumbers = aliases)
+                    legs.update(updated)
+                    survivors[updated.id] = updated
                 }
                 events.deleteForLeg(duplicate.legId)
                 legs.deleteById(duplicate.legId)
@@ -359,7 +366,7 @@ class TrackingRepository @Inject constructor(
      * Combines two tracked parcels into one: every courier leg, order, scan and change on
      * [sourceId] moves onto [targetId], and the now-empty source parcel is removed.
      */
-    suspend fun combineInto(targetId: Long, sourceId: Long) = refreshMutex.withLock {
+    suspend fun combineInto(targetId: Long, sourceId: Long) = trackingDataMutex.withLock {
         db.withTransaction {
             mergeParcels(targetId, sourceId, ChangeDisplay.Kind.MERGED_WITH) { label ->
                 "Combined with $label"
@@ -414,7 +421,7 @@ class TrackingRepository @Inject constructor(
     }
 
     /** Deletes a parcel and everything under it. */
-    suspend fun delete(shipmentId: Long) = refreshMutex.withLock {
+    suspend fun delete(shipmentId: Long) = trackingDataMutex.withLock {
         db.withTransaction {
             events.deleteForShipment(shipmentId)
             changes.deleteForShipment(shipmentId)
@@ -433,26 +440,25 @@ class TrackingRepository @Inject constructor(
 
     /* ---------- refresh / detection ---------- */
 
-    data class RefreshOutcome(val updated: Int, val notable: List<ChangeEntity>)
-
     /**
      * Refreshes every courier leg on every active parcel (oldest-sync first).
      * @param force When true, bypasses the background cooldown.
+     * @return the changes recorded by this refresh, so the caller can notify about them.
      */
-    suspend fun refreshAll(force: Boolean = false): RefreshOutcome = refreshMutex.withLock {
+    suspend fun refreshAll(force: Boolean = false): List<ChangeEntity> = trackingDataMutex.withLock {
         refreshLegs(legs.allActiveLegs(), force)
     }
 
     /**
      * Refreshes just the couriers on one parcel.
      * @param force When true, bypasses the background cooldown.
+     * @return the changes recorded by this refresh, so the caller can notify about them.
      */
-    suspend fun refreshShipment(shipmentId: Long, force: Boolean = false): RefreshOutcome = refreshMutex.withLock {
+    suspend fun refreshShipment(shipmentId: Long, force: Boolean = false): List<ChangeEntity> = trackingDataMutex.withLock {
         refreshLegs(legs.legsForShipment(shipmentId), force)
     }
 
-    private suspend fun refreshLegs(toPoll: List<TrackingLegEntity>, force: Boolean): RefreshOutcome {
-        var updated = 0
+    private suspend fun refreshLegs(toPoll: List<TrackingLegEntity>, force: Boolean): List<ChangeEntity> {
         val notable = mutableListOf<ChangeEntity>()
         val consolidations = mutableListOf<Consolidation>()
         val now = System.currentTimeMillis()
@@ -466,7 +472,6 @@ class TrackingRepository @Inject constructor(
             if (now - lastCheck < RetryPolicy.delayMs(leg.consecutiveFailures ?: 0, manual = force)) continue
 
             val result = refreshLeg(leg) ?: continue
-            if (result.dataChanged) updated++
             notable += result.changes
             consolidations += result.consolidations
         }
@@ -482,7 +487,7 @@ class TrackingRepository @Inject constructor(
             autoArchiveDeliveredParcels(toPoll.map { it.shipmentId }.distinct())
         }
 
-        return RefreshOutcome(updated, notable)
+        return notable
     }
 
     /**
@@ -583,13 +588,18 @@ class TrackingRepository @Inject constructor(
             }
 
             if (c.dropSourceLeg) {
-                val aliasCsv = (ownerLeg.aliasNumbers.split(',').filter { it.isNotBlank() } + c.sharedNumber)
+                // The merge moves the owner's leg when its own parcel is the one folded in, so the
+                // row read above may name a parcel that no longer exists: write to the current one.
+                val mergedOwnerLeg = ownerLeg.copy(shipmentId = targetShipmentId)
+                val aliasCsv = (mergedOwnerLeg.aliasNumbers.split(',').filter { it.isNotBlank() } + c.sharedNumber)
                     .distinct()
                     .joinToString(",")
-                if (aliasCsv != ownerLeg.aliasNumbers) legs.update(ownerLeg.copy(aliasNumbers = aliasCsv))
+                if (aliasCsv != mergedOwnerLeg.aliasNumbers) {
+                    legs.update(mergedOwnerLeg.copy(aliasNumbers = aliasCsv))
+                }
                 // The merged-in parcel can bring a leg that tracks this number, which would make the
                 // alias just written stale.
-                pruneSiblingAliases(ownerLeg.shipmentId)
+                pruneSiblingAliases(targetShipmentId)
             }
             change
         }
@@ -623,7 +633,6 @@ class TrackingRepository @Inject constructor(
     }
 
     private data class LegPoll(
-        val dataChanged: Boolean,
         val changes: List<ChangeEntity>,
         /** Other parcels this leg proved are the same physical parcel, merged after the loop. */
         val consolidations: List<Consolidation> = emptyList(),
@@ -700,7 +709,10 @@ class TrackingRepository @Inject constructor(
         val merges = mutableListOf<Consolidation>()
         for (relatedNumber in snapshot.relatedTrackingNumbers) {
             val normalized = FingerprintUtil.normalize(relatedNumber)
-            if (normalized.isBlank() || normalized == FingerprintUtil.normalize(leg.trackingNumber)) continue
+            // Too short to be a tracking number (a placeholder such as "N/A"): following it would
+            // merge every parcel whose carrier reports the same placeholder.
+            if (normalized.length < FingerprintUtil.MIN_NUMBER_LENGTH) continue
+            if (normalized == FingerprintUtil.normalize(leg.trackingNumber)) continue
             // Another parcel may already know this hand-off number: it is tracked there as a live
             // number, or it was kept as a previous/unconfirmed number in that leg's alias list.
             // Either way the carrier has chained both parcels onto one number, so they are the
@@ -849,8 +861,6 @@ class TrackingRepository @Inject constructor(
             )
         }
         val latest = snapshot.events.maxByOrNull { it.timeMs ?: 0L }
-        // Snapshots are cumulative, so a size change means the carrier added scans.
-        val dataChanged = snapshot.events.size != prevEvents.size || adopted
 
         // The carrier's own route and percentage, so the detail screen can show it even after a
         // failed poll. Only overwritten when this response actually reported it.
@@ -888,7 +898,7 @@ class TrackingRepository @Inject constructor(
             changes.insert(c)
             persisted += c
         }
-        return LegPoll(dataChanged, persisted, merges)
+        return LegPoll(persisted, merges)
     }
 
     /**

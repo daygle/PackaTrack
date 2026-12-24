@@ -73,7 +73,8 @@ Signing, tagging a release and publishing to Google Play are covered in [RELEASI
 | **Australia Post** | Official Digital API v2 | `AUTH-KEY` (Free from developers.auspost.com.au) |
 | **iMile** | Customer Track Endpoint | None |
 | **Aramex** | Public Shipment Endpoint | None |
-| **Morning Global** | Web-based Tracker | None |
+| **Morning Global** | Web tracker link only (no scans in the app) | None |
+| **SpeedPAK** | Web tracker link only (no scans in the app) | None |
 
 ---
 
@@ -83,9 +84,9 @@ PackaTrack is split into layered modules so the tracking logic stays testable on
 
 ### 🧩 `core` (tracking engine)
 - **Parsers**: Normalize raw carrier data (Cainiao, AU Post, iMile, Aramex).
-- **Detectors**: Carrier detection from number formats, renumbering detection (number
-  fingerprints / dimensions) and consolidation detection.
-- **Change Log**: Business logic for generating shipment events, plus the Room entities.
+- **Detectors**: Carrier detection from number formats, duplicate-leg and shared-number detection.
+- **Change Log**: Progress and consolidation detection, and the wording of parcel changes.
+- **Database entities**: The Room tables shared by every layer.
 
 ### 💾 `data` (infrastructure)
 - **Repository**: Orchestrates data flow between the carrier fetchers and the local Room database.

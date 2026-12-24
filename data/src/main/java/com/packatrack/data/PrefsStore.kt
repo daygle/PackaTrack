@@ -93,14 +93,7 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         set(value) = prefs.edit { putString(KEY_THEME, value) }
 
     /** Emits the current [themeMode] and then every change, so the theme applies immediately. */
-    fun observeThemeMode(): Flow<String> = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_THEME) trySend(themeMode)
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        trySend(themeMode)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeThemeMode(): Flow<String> = observe(setOf(KEY_THEME)) { themeMode }
 
     var sortOrder: String
         get() = prefs.getString(KEY_SORT_ORDER, ParcelSortOrder.LAST_ACTIVITY.key) ?: ParcelSortOrder.LAST_ACTIVITY.key
@@ -144,14 +137,7 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         set(value) = prefs.edit { putInt(KEY_LOCK_GRACE, value.coerceIn(0, 600)) }
 
     /** Emits the current [biometricLock] and then every change, so the lock applies at once. */
-    fun observeBiometricLock(): Flow<Boolean> = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_BIOMETRIC_LOCK) trySend(biometricLock)
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        trySend(biometricLock)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeBiometricLock(): Flow<Boolean> = observe(setOf(KEY_BIOMETRIC_LOCK)) { biometricLock }
 
     var recentActivityDismissedAt: Long
         get() = prefs.getLong(KEY_ACTIVITY_DISMISSED, 0L)
@@ -198,19 +184,22 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         )
 
     /** Emits the current [displayPrefs] and then every change to one of them. */
-    fun observeDisplayPrefs(): Flow<DisplayPrefs> = callbackFlow {
+    fun observeDisplayPrefs(): Flow<DisplayPrefs> = observe(DISPLAY_KEYS) { displayPrefs }
+
+    /** Emits what [read] returns now, and again whenever one of [keys] is written. */
+    private fun <T> observe(keys: Set<String>, read: () -> T): Flow<T> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in DISPLAY_KEYS) trySend(displayPrefs)
+            if (key in keys) trySend(read())
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        trySend(displayPrefs)
+        trySend(read())
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.distinctUntilChanged()
 
-    companion object {
-        private val DISPLAY_KEYS = setOf(KEY_DATE_FORMAT, KEY_TRANSIT_GREEN, KEY_TRANSIT_YELLOW, KEY_TRANSIT_ORANGE)
-        private const val PREFS_NAME = "packatrack_prefs"
-        private const val DEFAULT_DATE_FORMAT = "dd MMM yyyy, HH:mm"
+    private companion object {
+        val DISPLAY_KEYS = setOf(KEY_DATE_FORMAT, KEY_TRANSIT_GREEN, KEY_TRANSIT_YELLOW, KEY_TRANSIT_ORANGE)
+        const val PREFS_NAME = "packatrack_prefs"
+        const val DEFAULT_DATE_FORMAT = "dd MMM yyyy, HH:mm"
         const val KEY_AUSPOST_KEY = "auspost_key"
         const val KEY_SYNC_HOURS = "sync_interval_hours"
         const val KEY_NOTIFICATIONS = "notifications_enabled"

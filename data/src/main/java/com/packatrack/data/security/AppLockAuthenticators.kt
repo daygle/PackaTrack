@@ -24,13 +24,10 @@ object AppLockAuthenticators {
      * True below API 28, where App Lock confirms the device credential instead of prompting for a
      * biometric.
      *
-     * androidx.biometric 1.1.0 routes fingerprint authentication on API 24-27 through
-     * `FingerprintManagerCompat` from androidx.core. `FingerprintManager` was removed from the
-     * platform SDK in Android 37, and androidx.core has since replaced that class with a stub: it
-     * reports no enrolled fingerprints and its `authenticate()` is a no-op. A prompt on those
-     * versions would therefore show a fingerprint dialog that can never call back, and the lock
-     * screen would have no way through at all. Device credential - always part of [allowed] - is
-     * the one authenticator they can honour, so it is confirmed through KeyguardManager instead.
+     * There is no framework BiometricPrompt before API 28, so androidx.biometric falls back to its
+     * own fingerprint dialog, and with androidx.biometric 1.1.0 that dialog could never call back -
+     * leaving no way through the lock screen. The credential screen is part of the platform and
+     * is always part of [allowed], so these versions keep using it whatever the library does.
      *
      * API 28 and above are unaffected: they go through the framework BiometricPrompt.
      */

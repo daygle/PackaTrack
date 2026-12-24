@@ -29,12 +29,8 @@ object Notifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val name = context.getString(R.string.notice_channel_name)
-            // A channel keeps the name it was first created with, so an install that predates the
-            // translations would stay English for ever. Recreate it once, when the stored name no
-            // longer matches the translated one (this also resets the user's importance choice).
-            manager.getNotificationChannel(CHANNEL_ID)?.let { existing ->
-                if (existing.name != name) manager.deleteNotificationChannel(CHANNEL_ID)
-            }
+            // Creating an existing channel again updates its name and description to the current
+            // language and keeps everything the user chose for it.
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = context.getString(R.string.notice_channel_description)

@@ -12,9 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.packatrack.app.MainActivity
-import com.packatrack.feature.common.R
 import com.packatrack.data.TrackingRepository
-import com.packatrack.core.db.OrderItemEntity
 import com.packatrack.core.db.ShipmentEntity
 import com.packatrack.core.db.ShipmentWithLegs
 import com.packatrack.core.db.TrackingLegEntity
@@ -71,7 +69,7 @@ class HomeScreenTest {
     val repository: TrackingRepository = mockk(relaxed = true) {
         every { observeActive() } returns activeShipments
         every { observeArchived() } returns flowOf(emptyList())
-        every { observeRecentChanges() } returns flowOf(emptyList())
+        every { observeLatestChangeTimes() } returns flowOf(emptyMap())
         every { observeFirstEventTimes() } returns flowOf(emptyMap())
         every { observeLatestEvents() } returns flowOf(emptyMap())
         every { observeLatestEventMsByLeg() } returns flowOf(emptyMap())

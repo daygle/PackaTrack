@@ -1,6 +1,7 @@
 package com.packatrack.app.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.packatrack.data.PrefsStore
 import com.packatrack.data.TrackingRepository
 import com.packatrack.data.db.AppDatabase
@@ -9,18 +10,24 @@ import com.packatrack.data.db.EventDao
 import com.packatrack.data.db.LegDao
 import com.packatrack.data.db.OrderDao
 import com.packatrack.data.db.ShipmentDao
+import com.packatrack.data.fetch.HttpTrackingFetcher
+import com.packatrack.core.db.EventEntity
 import com.packatrack.core.db.LegLatestEvent
 import com.packatrack.core.db.ShipmentEntity
 import com.packatrack.core.db.TrackingLegEntity
-import com.packatrack.core.model.Carrier
+import com.packatrack.core.model.Snapshot
+import com.packatrack.core.model.TrackingEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -46,6 +53,12 @@ class TrackingRepositoryTest {
         every { db.orderDao() } returns orders
         every { db.eventDao() } returns events
         every { db.changeDao() } returns changes
+
+        // Runs the block directly: the mocked database has no executors for a real transaction.
+        mockkStatic("androidx.room.RoomDatabaseKt")
+        coEvery { db.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+            secondArg<suspend () -> Any?>().invoke()
+        }
 
         repository = TrackingRepository(context, prefs)
     }
@@ -82,7 +95,7 @@ class TrackingRepositoryTest {
 
         val resultId = repository.addShipment(number, null, null, null)
 
-        org.junit.Assert.assertEquals(42L, resultId)
+        assertEquals(42L, resultId)
         coVerify(exactly = 0) { shipments.insert(any()) }
     }
 
@@ -147,5 +160,77 @@ class TrackingRepositoryTest {
         repository.refreshAll()
 
         coVerify(exactly = 0) { shipments.setArchived(any(), any()) }
+    }
+
+    @Test
+    fun `removing several duplicates of one leg keeps every number as an alias`() = runTest {
+        val survivor = TrackingLegEntity(id = 1L, shipmentId = 5L, trackingNumber = "LP0000001", carrierId = "cainiao")
+        val parcelLegs = listOf(
+            survivor,
+            survivor.copy(id = 2L, trackingNumber = "LP0000002"),
+            survivor.copy(id = 3L, trackingNumber = "LP0000003"),
+        )
+        coEvery { legs.legsForShipment(5L) } returns parcelLegs
+        coEvery { events.eventsForLegs(any()) } returns parcelLegs.map { leg ->
+            EventEntity(shipmentId = 5L, legId = leg.id, trackingNumber = leg.trackingNumber, timeMs = 1L, description = "Accepted")
+        }
+        val updates = mutableListOf<TrackingLegEntity>()
+        coEvery { legs.update(capture(updates)) } returns Unit
+
+        repository.removeDuplicateLegs(5L)
+
+        assertEquals("LP0000002,LP0000003", updates.last().aliasNumbers)
+        coVerify { legs.deleteById(2L) }
+        coVerify { legs.deleteById(3L) }
+    }
+
+    /** A leg that is due for a poll whose carrier answers with [snapshot]. */
+    private fun answerPollWith(leg: TrackingLegEntity, snapshot: Snapshot) {
+        mockkConstructor(HttpTrackingFetcher::class)
+        coEvery { anyConstructed<HttpTrackingFetcher>().fetch(any(), any()) } returns snapshot
+        repository = TrackingRepository(context, prefs)
+        // Active while polling; the shared-number pass after the poll is not under test.
+        coEvery { legs.allActiveLegs() } returnsMany listOf(listOf(leg), emptyList())
+        coEvery { legs.legsForShipment(leg.shipmentId) } returns listOf(leg)
+        coEvery { events.eventsForLeg(any()) } returns emptyList()
+        coEvery { legs.findByTrackingNumber(any()) } returns null
+    }
+
+    @Test
+    fun `consolidating with an archived parcel moves its leg to the visible one`() = runTest {
+        // The carrier moved the polled leg onto a number that an archived parcel already tracks.
+        val polled = TrackingLegEntity(id = 1L, shipmentId = 10L, trackingNumber = "LP0000001", carrierId = "cainiao")
+        val owner = TrackingLegEntity(id = 2L, shipmentId = 20L, trackingNumber = "LP0000002", carrierId = "cainiao")
+        answerPollWith(polled, Snapshot("LP0000002", listOf(TrackingEvent("LP0000002", 1L, "Accepted"))))
+        coEvery { legs.findByTrackingNumber("LP0000002") } returns owner
+        coEvery { legs.byId(1L) } returns polled
+        coEvery { legs.byId(2L) } returns owner
+        coEvery { shipments.byId(10L) } returns ShipmentEntity(id = 10L, title = "Visible")
+        coEvery { shipments.byId(20L) } returns ShipmentEntity(id = 20L, title = "Archived", archived = true)
+
+        repository.refreshAll()
+
+        coVerify { shipments.deleteById(20L) }
+        // Never written back under the parcel that was just deleted.
+        coVerify { legs.update(match { it.id == 2L && it.shipmentId == 10L && it.aliasNumbers == "LP0000001" }) }
+        coVerify(exactly = 0) { legs.update(match { it.shipmentId == 20L }) }
+    }
+
+    @Test
+    fun `placeholder related numbers are ignored`() = runTest {
+        val leg = TrackingLegEntity(id = 1L, shipmentId = 10L, trackingNumber = "LP0000001", carrierId = "cainiao")
+        answerPollWith(
+            leg,
+            Snapshot(
+                "LP0000001",
+                listOf(TrackingEvent("LP0000001", 1L, "Accepted")),
+                relatedTrackingNumbers = listOf("null", "N/A"),
+            ),
+        )
+
+        repository.refreshAll()
+
+        coVerify(exactly = 1) { anyConstructed<HttpTrackingFetcher>().fetch(any(), any()) }
+        coVerify { legs.update(match { it.id == 1L && it.aliasNumbers == "" }) }
     }
 }

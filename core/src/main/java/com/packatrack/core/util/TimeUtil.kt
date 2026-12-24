@@ -8,8 +8,7 @@ import java.util.TimeZone
 
 /**
  * Carrier timestamps arrive in several shapes and usually without a timezone.
- * We parse best-effort to epoch millis (UTC assumption) and always keep the raw string
- * so the UI can show exactly what the carrier reported.
+ * We parse best-effort to epoch millis, assuming UTC when no offset is given.
  */
 object TimeUtil {
 
@@ -39,12 +38,20 @@ object TimeUtil {
             }
         }
 
+    /**
+     * A fraction of a second, which no pattern spells out. SimpleDateFormat accepts a matching
+     * prefix, so "09:04:00.000+10:00" would otherwise match the zoneless pattern and silently lose
+     * its offset.
+     */
+    private val FRACTION = Regex("(:[0-9]{2})[.][0-9]+")
+
     /** Returns epoch ms or null when unparseable. */
     fun parse(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
+        val text = FRACTION.replace(raw, "$1")
         for (p in parsePatterns) {
             try {
-                return fmt(p).parse(raw)?.time ?: continue
+                return fmt(p).parse(text)?.time ?: continue
             } catch (_: ParseException) {
                 // try next pattern
             } catch (_: IllegalArgumentException) {

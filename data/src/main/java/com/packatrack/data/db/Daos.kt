@@ -198,8 +198,8 @@ interface ChangeDao {
     @Insert
     suspend fun insertAll(changes: List<ChangeEntity>): List<Long>
 
-    @Query("SELECT * FROM changes ORDER BY createdAt DESC LIMIT 20")
-    fun observeRecent(): Flow<List<ChangeEntity>>
+    @Query("SELECT shipmentId, MAX(createdAt) AS latestMs FROM changes GROUP BY shipmentId")
+    fun observeLatestByShipment(): Flow<List<ShipmentLatestChange>>
 
     @Query("SELECT * FROM changes ORDER BY createdAt ASC")
     suspend fun all(): List<ChangeEntity>

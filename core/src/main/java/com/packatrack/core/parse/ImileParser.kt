@@ -5,7 +5,6 @@ import com.packatrack.core.model.Snapshot
 import com.packatrack.core.model.TrackingEvent
 import com.packatrack.core.util.TimeUtil
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Parser for iMile's customer-facing track API used by their web tracker:
@@ -40,37 +39,37 @@ object ImileParser {
         val result = root.optJSONObject("resultObject")
         val data = result ?: root.optJSONObject("data") ?: return null
 
-        val records = firstArray(data, "trackInfos", "records", "list", "traceEvents", "events")
+        val records = JsonUtil.firstArray(data, "trackInfos", "records", "list", "traceEvents", "events")
             ?: JSONArray()
-        val number = firstNonBlank(data, "waybillNo", "trackingNumber") ?: requestedNumber
+        val number = JsonUtil.firstString(data, "waybillNo", "trackingNumber") ?: requestedNumber
 
         val events = mutableListOf<TrackingEvent>()
         for (i in 0 until records.length()) {
             val r = records.optJSONObject(i) ?: continue
-            val desc = firstNonBlank(
+            val desc = JsonUtil.firstString(
                 r, "content", "description", "activity", "statusDetail", "trackStageTx",
             ).orEmpty()
             if (desc.isBlank()) continue
             events += TrackingEvent(
                 trackingNumber = number,
                 timeMs = TimeUtil.parse(
-                    firstNonBlank(r, "time", "occurTime", "createTime", "scanTime"),
+                    JsonUtil.firstString(r, "time", "occurTime", "createTime", "scanTime"),
                 ),
                 description = desc,
-                location = firstNonBlank(r, "location", "city", "siteName", "operateStationName"),
+                location = JsonUtil.firstString(r, "location", "city", "siteName", "operateStationName"),
                 // The live endpoint files most last-mile scans (arrived at the depot, driver
                 // assigned, out for delivery) under one generic "Delivery" stage, so when the
                 // stage label says nothing specific the scan's own text decides.
-                statusCode = StatusText.map(firstNonBlank(r, "trackStageTx", "status", "activity"))
+                statusCode = StatusText.map(JsonUtil.firstString(r, "trackStageTx", "status", "activity"))
                     ?: StatusText.map(desc)
-                    ?: stageToStatus(firstNonBlank(r, "trackStage")),
+                    ?: stageToStatus(JsonUtil.firstString(r, "trackStage")),
             )
         }
 
         // No scans and no shipment status: the carrier has no history for this number.
         // A waybill iMile did resolve (live envelope) still returns an empty timeline so
         // the UI can tell "no scans yet" apart from "fetch failed".
-        if (events.isEmpty() && firstNonBlank(data, "status") == null && result == null) return null
+        if (events.isEmpty() && JsonUtil.firstString(data, "status") == null && result == null) return null
         events.sortByDescending { it.timeMs ?: Long.MAX_VALUE }
 
         return Snapshot(
@@ -78,19 +77,6 @@ object ImileParser {
             events = events,
         )
     }
-
-    private fun firstArray(data: JSONObject, vararg keys: String): JSONArray? =
-        keys.firstNotNullOfOrNull { data.optJSONArray(it) }
-
-    // A JSON null must stay absent: Android's org.json turns it into the literal text "null",
-    // which would otherwise reach the timeline as a location (iMile sends a null
-    // operateStationName for the opening "Order submitted" scan).
-    private fun firstNonBlank(obj: JSONObject?, vararg keys: String): String? =
-        obj?.let { o ->
-            keys.firstNotNullOfOrNull { k ->
-                if (o.isNull(k)) null else o.optString(k).takeIf { s -> s.isNotBlank() }
-            }
-        }
 
     /**
      * iMile's numeric trackStage codes, used when the human-readable trackStageTx (or

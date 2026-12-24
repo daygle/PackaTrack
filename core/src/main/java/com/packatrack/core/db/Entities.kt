@@ -146,6 +146,12 @@ data class LegLatestEvent(
     val latestMs: Long?,
 )
 
+/** Newest recorded change for one shipment (projection for the "new activity" highlight). */
+data class ShipmentLatestChange(
+    val shipmentId: Long,
+    val latestMs: Long,
+)
+
 /** Human-readable change entries: renumbered / combined / progress / courier added. */
 @Entity(tableName = "changes", indices = [Index("shipmentId")])
 data class ChangeEntity(

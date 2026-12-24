@@ -20,6 +20,26 @@ class ChangeLogServiceTest {
         assertTrue(changes[0] is ParcelChange.Progress)
     }
 
+    @Test fun repeatedWordingAtANewTimeIsProgress() {
+        // Every hub says "Arrived at facility", so the wording alone cannot tell the scans apart.
+        val first = TrackingEvent("CNX111", 1_000L, "Arrived at facility")
+        val second = TrackingEvent("CNX111", 2_000L, "Arrived at facility")
+        val changes = ChangeLogService.detect(
+            mapOf("CNX111" to Snapshot("CNX111", listOf(first))),
+            Snapshot("CNX111", listOf(second, first)),
+        )
+        assertEquals(listOf(ParcelChange.Progress("Arrived at facility", 2_000L)), changes)
+    }
+
+    @Test fun retimedOlderScanIsNotProgress() {
+        val newest = TrackingEvent("CNX111", 5_000L, "Departed facility")
+        val changes = ChangeLogService.detect(
+            mapOf("CNX111" to Snapshot("CNX111", listOf(newest, TrackingEvent("CNX111", 1_000L, "Arrived at facility")))),
+            Snapshot("CNX111", listOf(newest, TrackingEvent("CNX111", 1_060L, "Arrived at facility"))),
+        )
+        assertTrue(changes.isEmpty())
+    }
+
     @Test fun differentNumberProducesNoChange() {
         // Renumbering is the repository's job (it compares the number the carrier reports with
         // the one it polled), so a snapshot under another number is simply not a progress update.

@@ -25,7 +25,12 @@ class AramexParserTest {
         assertEquals("IN_TRANSIT", snap.events[2].statusCode)
     }
 
+    @Test fun nullErrorFieldIsNotAnError() {
+        assertNotNull(AramexParser.parse(response.replaceFirst("{", """{"error":null,"""), "1234567890"))
+    }
+
     @Test fun errorOrEmptyBodyReturnsNull() {
+        assertNull(AramexParser.parse(response.replaceFirst("{", """{"error":"not found","""), "1234567890"))
         assertNull(AramexParser.parse("""{"HasErrors":true,"Notifications":["not found"]}""", "1"))
         assertNull(AramexParser.parse("<html>not json</html>", "1"))
     }

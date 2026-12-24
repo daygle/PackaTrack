@@ -36,6 +36,14 @@ class AusPostParserTest {
         assertNotNull(snap.events[0].timeMs)
     }
 
+    @Test fun nullErrorCodeAndTrackingIdAreIgnored() {
+        val body = """{"errorCode":null,"queryTrackedResponseItems":[{"tracking_id":null,"shipments":[{
+            "tracking_events":[{"event_date_time":null,"description":"Received"}]}]}]}"""
+        val snap = AusPostParser.parse(body, "EV938507560AU")
+        assertEquals("EV938507560AU", snap!!.trackingNumber)
+        assertNull(snap.events.single().timeMs)
+    }
+
     @Test fun errorBodyReturnsNull() {
         val body = """{"error":{"message":"AUTHENTICATION_FAILED"}}"""
         assertNull(AusPostParser.parse(body, "X"))

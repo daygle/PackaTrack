@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +92,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.packatrack.core.db.ChangeEntity
 import com.packatrack.core.db.OrderItemEntity
 import com.packatrack.core.db.ShipmentWithLegs
-import com.packatrack.core.db.EventEntity
 import com.packatrack.core.db.TrackingLegEntity
 import com.packatrack.feature.common.appChangeText
 import com.packatrack.feature.common.timelineChangeTypes
@@ -130,17 +128,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.packatrack.feature.common.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-
-/** A timeline entry that may combine duplicate scans from multiple carriers. */
-private data class TimelineDisplayEvent(
-    /** Id of the first underlying event row: unique, so safe as a list key. */
-    val id: Long,
-    val timeMs: Long?,
-    val description: String,
-    val location: String?,
-    val statusCode: String?,
-    val carriers: List<Pair<String?, String?>>, // (carrierId, displayName)
-)
 
 /** One row of the parcel timeline: a carrier scan, or an event the app recorded itself. */
 private sealed interface TimelineItem {
@@ -230,6 +217,12 @@ fun DetailScreen(
     // A leg that only repeats another courier's scans is left over from the old related-number
     // handling; opening the parcel clears it (see TrackingRepository.removeDuplicateLegs).
     LaunchedEffect(id) { viewModel.removeDuplicateLegs(id) }
+
+    // Everything recorded for this parcel is on screen, however it was opened (the list or a
+    // notification) - including what a refresh adds while it is open.
+    LaunchedEffect(id, changesRaw) {
+        changesRaw.maxOfOrNull { it.createdAt }?.let { prefs.markActivitySeen(id, it) }
+    }
 
     // Troubleshooting: what each courier last returned for this parcel's numbers.
     val rawResponses by viewModel.rawResponses.collectAsStateWithLifecycle(initialValue = emptyMap())
@@ -1331,46 +1324,4 @@ private fun webUriOrNull(raw: String): Uri? {
     val text = raw.trim().takeIf { it.isNotEmpty() } ?: return null
     val uri = (if ("://" in text) text else "https://$text").toUri()
     return uri.takeIf { it.scheme.equals("https", ignoreCase = true) || it.scheme.equals("http", ignoreCase = true) }
-}
-
-/**
- * Collapses duplicate scan events from multiple carriers (e.g. Cainiao + UBI Smart Parcel)
- * that share the same timestamp and description into a single entry with multiple carrier chips.
- */
-private fun deduplicateTimeline(
-    sorted: List<EventEntity>,
-    legById: Map<Long, TrackingLegEntity>,
-): List<TimelineDisplayEvent> {
-    if (sorted.isEmpty()) return emptyList()
-    val result = mutableListOf<TimelineDisplayEvent>()
-    var i = 0
-    while (i < sorted.size) {
-        val ev = sorted[i]
-        val evTime = ev.timeMs ?: 0L
-        val evDesc = ev.description
-        val carriers = mutableListOf<Pair<String?, String?>>()
-        // Collect all events within 60 seconds with the same description
-        while (i < sorted.size &&
-            abs((sorted[i].timeMs ?: 0L) - evTime) <= 60_000 &&
-            sorted[i].description == evDesc
-        ) {
-            val leg = legById[sorted[i].legId]
-            val carrier = Carrier.fromId(leg?.carrierId)
-            carriers.add(leg?.carrierId to carrier?.displayName)
-            i++
-        }
-        // Deduplicate carriers (same carrier reported twice)
-        val uniqueCarriers = carriers.distinctBy { it.first }
-        result.add(
-            TimelineDisplayEvent(
-                id = ev.id,
-                timeMs = ev.timeMs,
-                description = ev.description,
-                location = ev.location,
-                statusCode = ev.statusCode,
-                carriers = uniqueCarriers,
-            )
-        )
-    }
-    return result
 }

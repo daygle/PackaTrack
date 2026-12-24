@@ -22,7 +22,7 @@ object AramexParser {
 
     fun parse(json: String, requestedNumber: String): Snapshot? {
         val root = JsonUtil.objOrNull(json) ?: return null
-        if (root.has("error") || root.optBoolean("HasErrors", false)) return null
+        if (!root.isNull("error") || root.optBoolean("HasErrors", false)) return null
 
         val rows = collectRows(root)
         if (rows.length() == 0) return null
@@ -30,16 +30,16 @@ object AramexParser {
         val events = mutableListOf<TrackingEvent>()
         for (i in 0 until rows.length()) {
             val r = rows.optJSONObject(i) ?: continue
-            val desc = firstNonBlank(
+            val desc = JsonUtil.firstString(
                 r, "UpdateDescription", "description", "content", "activity", "ProblemCode",
             ).orEmpty()
             if (desc.isBlank()) continue
-            val date = firstNonBlank(r, "UpdateDateTime", "date", "time", "occurTime", "scanTime")
+            val date = JsonUtil.firstString(r, "UpdateDateTime", "date", "time", "occurTime", "scanTime")
             events += TrackingEvent(
                 trackingNumber = requestedNumber,
                 timeMs = TimeUtil.parse(date),
                 description = desc,
-                location = firstNonBlank(r, "UpdateLocation", "location", "city"),
+                location = JsonUtil.firstString(r, "UpdateLocation", "location", "city"),
                 statusCode = StatusText.map(desc),
             )
         }
@@ -51,12 +51,12 @@ object AramexParser {
 
     /** Finds the array of scan rows regardless of which envelope Aramex used. */
     private fun collectRows(root: JSONObject): JSONArray {
-        firstArray(root, "TrackingResults")?.let { results ->
+        JsonUtil.firstArray(root, "TrackingResults")?.let { results ->
             // TrackingResults may itself hold rows, or wrap them under a Value/Value array.
             val nested = JSONArray()
             for (i in 0 until results.length()) {
                 val obj = results.optJSONObject(i) ?: continue
-                val inner = firstArray(obj, "Value", "value", "events", "records")
+                val inner = JsonUtil.firstArray(obj, "Value", "value", "events", "records")
                 if (inner != null) {
                     for (j in 0 until inner.length()) inner.optJSONObject(j)?.let { nested.put(it) }
                 } else {
@@ -66,19 +66,7 @@ object AramexParser {
             if (nested.length() > 0) return nested
         }
         val data = root.optJSONObject("result") ?: root.optJSONObject("data")
-        firstArray(data ?: root, "events", "records", "list", "trackingInfo")?.let { return it }
+        JsonUtil.firstArray(data ?: root, "events", "records", "list", "trackingInfo")?.let { return it }
         return JSONArray()
     }
-
-    private fun firstArray(obj: JSONObject?, vararg keys: String): JSONArray? =
-        obj?.let { o -> keys.firstNotNullOfOrNull { o.optJSONArray(it) } }
-
-    // A JSON null must stay absent: Android's org.json turns it into the literal text "null",
-    // which would otherwise reach the timeline as a location (or become a scan's description).
-    private fun firstNonBlank(obj: JSONObject?, vararg keys: String): String? =
-        obj?.let { o ->
-            keys.firstNotNullOfOrNull { k ->
-                if (o.isNull(k)) null else o.optString(k).takeIf { s -> s.isNotBlank() }
-            }
-        }
 }

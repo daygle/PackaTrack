@@ -78,9 +78,9 @@ class MainActivity : FragmentActivity() {
     private val lockState: AppLockState by viewModels()
 
     /**
-     * Confirms the device PIN/pattern/password on API 24-27, where androidx.biometric 1.1.0 has no
-     * working prompt (see [AppLockAuthenticators.requiresDeviceCredentialPrompt]). The credential
-     * screen is a separate activity, so its answer arrives here rather than at a prompt callback.
+     * Confirms the device PIN/pattern/password on API 24-27, which have no framework biometric
+     * prompt (see [AppLockAuthenticators.requiresDeviceCredentialPrompt]). The credential screen
+     * is a separate activity, so its answer arrives here rather than at a prompt callback.
      */
     private val confirmDeviceCredential = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -119,7 +119,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionOnce()
 
-        pendingShipmentId = readOpenShipmentId(intent)
+        // Only for a fresh start: the activity keeps its launch intent, so a recreation (rotation,
+        // dark mode) would open the parcel again on top of the restored back stack.
+        if (savedInstanceState == null) pendingShipmentId = readOpenShipmentId(intent)
         lockAuthenticatorsAvailable = canAuthenticate()
 
         setContent {
@@ -273,9 +275,8 @@ class MainActivity : FragmentActivity() {
     /**
      * Unlocks through the system's own credential screen.
      *
-     * Deliberately not BiometricPrompt: on API 24-27 androidx.biometric 1.1.0 delegates to the now
-     * stubbed FingerprintManagerCompat from androidx.core, whose authenticate() never calls back,
-     * so a prompt there could only ever leave the user stuck behind the lock screen.
+     * Deliberately not BiometricPrompt on API 24-27; see
+     * [AppLockAuthenticators.requiresDeviceCredentialPrompt].
      */
     @Suppress("DEPRECATION")
     private fun authenticateWithDeviceCredential() {
