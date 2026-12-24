@@ -12,7 +12,6 @@ import com.packatrack.core.model.RawResponse
 import com.packatrack.data.DisplayPrefs
 import com.packatrack.data.PrefsStore
 import com.packatrack.data.TrackingRepository
-import com.packatrack.data.TrackingRepository.RefreshOutcome
 import com.packatrack.notify.Notifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -57,6 +56,9 @@ class DetailViewModel @Inject constructor(
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
     fun observeShipment(id: Long): Flow<ShipmentWithLegs?> = repository.observeShipment(id)
+
+    /** The parcel this one was merged into, when that is why it no longer exists. */
+    fun mergedInto(id: Long): Long? = repository.mergedInto(id)
 
     fun observeEvents(id: Long): Flow<List<EventEntity>> = repository.observeEvents(id)
 
@@ -121,12 +123,12 @@ class DetailViewModel @Inject constructor(
      */
     private var activeSyncs = 0
 
-    private fun launchSync(block: suspend () -> RefreshOutcome) {
+    private fun launchSync(block: suspend () -> List<ChangeEntity>) {
         activeSyncs++
         _syncing.value = true
         perform {
             try {
-                Notifier.postChanges(context, block().notable)
+                Notifier.postChanges(context, block())
             } finally {
                 activeSyncs--
                 _syncing.value = activeSyncs > 0

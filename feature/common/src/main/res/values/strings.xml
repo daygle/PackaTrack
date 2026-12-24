@@ -78,6 +78,7 @@
     <string name="add_courier_title">Add A Courier</string>
     <string name="add_courier_hint">Track this same parcel with another provider\'s number.</string>
     <string name="duplicate_number_error">That number is already on this parcel.</string>
+    <string name="number_on_other_parcel">This number is already tracked on “%1$s”. Combine the two parcels instead.</string>
     <string name="combine_parcels_title">Combine Parcels</string>
     <string name="no_candidates_hint">There are no other parcels to combine with.</string>
     <string name="combine_hint">Pick a parcel to fold into this one. Its couriers, scans and history move here.</string>
@@ -106,6 +107,8 @@
     <string name="refresh_frequency">Refresh Frequency</string>
     <string name="wifi_only">Wi-Fi Only</string>
     <string name="wifi_only_hint">Reduce mobile data usage</string>
+    <string name="auto_archive">Auto-Archive Delivered</string>
+    <string name="auto_archive_hint">Move parcels to Archived once they are delivered</string>
     <string name="notifications_group">Notifications</string>
     <string name="app_alerts">App Alerts</string>
     <string name="app_alerts_hint">Enable all parcel updates</string>
@@ -123,6 +126,9 @@
     <string name="smart_import">Smart Import</string>
     <string name="smart_import_hint">Automatically scan your email for new tracking numbers.</string>
     <string name="smart_import_account">Account: %1$s</string>
+    <string name="smart_import_access_title">Google Access Needed</string>
+    <string name="smart_import_access_hint">Smart Import is paused until you let it read your email.</string>
+    <string name="smart_import_check_failed">Couldn\'t reach Google. Try again later.</string>
 
     <string name="lock_title">PackaTrack Lock</string>
     <string name="lock_subtitle">Authenticate to open the app</string>

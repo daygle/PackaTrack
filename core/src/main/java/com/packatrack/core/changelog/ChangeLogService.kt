@@ -25,6 +25,10 @@ object ChangeLogService {
      * [ParcelChange.Progress]. Empty when there is no previous snapshot under that number or
      * nothing new was scanned.
      *
+     * Carriers repeat their wording ("Arrived at facility" at every hub), so a known description
+     * still counts when it is dated after everything seen before. An older scan that merely had its
+     * time corrected does not.
+     *
      * @param previousByNumber last known snapshot keyed by normalized tracking number (may be empty)
      * @param current the fresh snapshot just fetched
      */
@@ -38,9 +42,14 @@ object ChangeLogService {
         val prevSame = previousByNumber[FingerprintUtil.normalize(current.trackingNumber)]
             ?: return changes
         val previousDescriptions = prevSame.events.mapTo(HashSet()) { it.description }
+        val previousNewestMs = prevSame.events.mapNotNull { it.timeMs }.maxOrNull()
         val newestNewEvent = current.events
             .asSequence()
-            .filterNot { it.description in previousDescriptions }
+            .filter { event ->
+                val timeMs = event.timeMs
+                event.description !in previousDescriptions ||
+                    (timeMs != null && previousNewestMs != null && timeMs > previousNewestMs)
+            }
             .maxByOrNull { it.timeMs ?: Long.MIN_VALUE }
         if (newestNewEvent != null) {
             changes += ParcelChange.Progress(newestNewEvent.description, newestNewEvent.timeMs)

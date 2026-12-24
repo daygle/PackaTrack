@@ -19,4 +19,6 @@
     <string name="notice_channel_description">Delivery updates, exceptions and parcel changes</string>
     <!-- A courier leg was dropped because it only repeated another leg's scans. -->
     <string name="notice_duplicate_removed">%1$s: Merged duplicate %2$s tracking %3$s into %4$s</string>
+    <!-- Google withdrew (or never got) permission to read the user's mail. -->
+    <string name="notice_smart_import_access">Smart Import is paused. Open Settings &gt; Smart Import to let it read your email again.</string>
 </resources>

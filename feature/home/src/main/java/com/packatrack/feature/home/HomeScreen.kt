@@ -71,7 +71,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,7 +94,6 @@ import com.packatrack.feature.common.components.StatusPill
 import com.packatrack.feature.common.daysInTransit
 import com.packatrack.feature.common.formatLocalDateTime
 import com.packatrack.feature.common.newestLeg
-import com.packatrack.feature.common.ParcelNamer
 import com.packatrack.feature.common.rememberParcelNamer
 import com.packatrack.data.DisplayPrefs
 import com.packatrack.feature.common.theme.readableOnSurface
@@ -154,7 +152,7 @@ fun HomeScreen(
 
     val activeShipments by viewModel.activeShipments.collectAsStateWithLifecycle(initialValue = emptyList())
     val archivedShipments by viewModel.archivedShipments.collectAsStateWithLifecycle(initialValue = emptyList())
-    val recentChanges by viewModel.recentChanges.collectAsStateWithLifecycle(initialValue = emptyList())
+    val latestChangeTimes by viewModel.latestChangeTimes.collectAsStateWithLifecycle(initialValue = emptyMap())
     val firstEventTimes by viewModel.firstEventTimes.collectAsStateWithLifecycle(initialValue = emptyMap())
     val latestEvents by viewModel.latestEvents.collectAsStateWithLifecycle(initialValue = emptyMap())
     val newestEventMsByLeg by viewModel.newestEventMsByLeg.collectAsStateWithLifecycle(initialValue = emptyMap())
@@ -239,28 +237,16 @@ fun HomeScreen(
     // First launch after install: treat the existing tracking history as already seen so
     // parcels don't all light up at once. This establishes the per-parcel "seen" baseline
     // (see PrefsStore.activitySeenAt).
-    LaunchedEffect(recentChanges) {
-        if (viewModel.prefs.recentActivityDismissedAt == 0L && recentChanges.isNotEmpty()) {
-            viewModel.prefs.recentActivityDismissedAt = recentChanges.maxOf { it.createdAt }
+    LaunchedEffect(latestChangeTimes) {
+        if (viewModel.prefs.recentActivityDismissedAt == 0L && latestChangeTimes.isNotEmpty()) {
+            viewModel.prefs.recentActivityDismissedAt = latestChangeTimes.values.max()
         }
     }
 
-    // Newest change timestamp per parcel, and an in-memory overlay of the "seen" timestamps
-    // updated when a parcel is opened so its highlight clears immediately (SharedPreferences
-    // isn't observable, so we can't recompose off it directly).
-    val newestChangeByShipment = remember(recentChanges) {
-        recentChanges.groupBy { it.shipmentId }.mapValues { (_, list) -> list.maxOf { it.createdAt } }
-    }
-    val activitySeen = remember { mutableStateMapOf<Long, Long>() }
+    // The parcel's own screen marks its changes as seen, so the highlight is gone on the way back.
     fun hasNewActivity(shipmentId: Long): Boolean {
-        val newest = newestChangeByShipment[shipmentId] ?: return false
-        val seen = activitySeen[shipmentId] ?: viewModel.prefs.activitySeenAt(shipmentId)
-        return newest > seen
-    }
-    fun markActivitySeen(shipmentId: Long) {
-        val now = System.currentTimeMillis()
-        viewModel.prefs.markActivitySeen(shipmentId, now)
-        activitySeen[shipmentId] = now
+        val newest = latestChangeTimes[shipmentId] ?: return false
+        return newest > viewModel.prefs.activitySeenAt(shipmentId)
     }
 
     Scaffold(
@@ -322,150 +308,150 @@ fun HomeScreen(
                         ),
                     )
                 } else {
-                TopAppBar(
-                    title = {
-                        if (showSearch) {
-                            TextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(searchFocus)
-                                    .testTag("home_search_field"),
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    disabledContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                ),
-                                trailingIcon = {
-                                    IconButton(onClick = { closeSearch() }) {
-                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_search))
-                                    }
-                                },
-                                singleLine = true
-                            )
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-                                    if (activeShipments.isNotEmpty()) {
-                                        val inTransit = activeShipments.count { overallStatusCode(it.legs, newestEventMsByLeg) == "IN_TRANSIT" }
-                                        Text(
-                                            pluralStringResource(R.plurals.shipment_summary, activeShipments.size, inTransit, activeShipments.size),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        )
-                                    }
-                                }
-                                if (networkStatus != ConnectivityObserver.Status.Available) {
-                                    // The text beside it already says "Offline"; describing the
-                                    // icon too made TalkBack read the word twice.
-                                    Icon(
-                                        Icons.Default.WifiOff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.padding(end = 8.dp).size(20.dp)
-                                    )
-                                    Text(
-                                        stringResource(R.string.offline),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.padding(end = 16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        if (!showSearch) {
-                            IconButton(onClick = { showSearch = true }) {
-                                Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
-                            }
-                            Box {
-                                IconButton(onClick = { showSortMenu = true }) {
-                                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.sort))
-                                }
-                                DropdownMenu(
-                                    expanded = showSortMenu,
-                                    onDismissRequest = { showSortMenu = false }
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.sort_by),
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    ParcelSortOrder.entries.forEach { order ->
-                                        val labelRes = when (order) {
-                                            ParcelSortOrder.LAST_ACTIVITY -> R.string.sort_last_activity
-                                            ParcelSortOrder.DATE_ADDED -> R.string.sort_date_added
-                                            ParcelSortOrder.NAME -> R.string.sort_name
-                                            ParcelSortOrder.DAYS_IN_TRANSIT -> R.string.sort_days_in_transit
-                                            ParcelSortOrder.STATUS -> R.string.sort_status
+                    TopAppBar(
+                        title = {
+                            if (showSearch) {
+                                TextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocus)
+                                        .testTag("home_search_field"),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                    ),
+                                    trailingIcon = {
+                                        IconButton(onClick = { closeSearch() }) {
+                                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_search))
                                         }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(labelRes)) },
-                                            onClick = {
-                                                sortOrder = order
-                                                viewModel.prefs.sortOrder = order.key
-                                                showSortMenu = false
-                                            },
-                                            trailingIcon = {
-                                                if (sortOrder == order) {
-                                                    Icon(
-                                                        Icons.Default.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
+                                    },
+                                    singleLine = true
+                                )
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                                        if (activeShipments.isNotEmpty()) {
+                                            val inTransit = activeShipments.count { overallStatusCode(it.legs, newestEventMsByLeg) == "IN_TRANSIT" }
+                                            Text(
+                                                pluralStringResource(R.plurals.shipment_summary, activeShipments.size, inTransit, activeShipments.size),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                            )
+                                        }
+                                    }
+                                    if (networkStatus != ConnectivityObserver.Status.Available) {
+                                        // The text beside it already says "Offline"; describing the
+                                        // icon too made TalkBack read the word twice.
+                                        Icon(
+                                            Icons.Default.WifiOff,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(end = 8.dp).size(20.dp)
+                                        )
+                                        Text(
+                                            stringResource(R.string.offline),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(end = 16.dp)
                                         )
                                     }
                                 }
                             }
-                            val refreshingLabel = stringResource(R.string.refreshing)
-                            IconButton(
-                                onClick = { viewModel.refreshAll(force = true) },
-                                // Tapping during a refresh did nothing; say so instead.
-                                enabled = !syncing,
-                            ) {
-                                if (syncing) {
-                                    CircularProgressIndicator(
-                                        Modifier
-                                            .size(22.dp)
-                                            .semantics { contentDescription = refreshingLabel },
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh_all))
+                        },
+                        actions = {
+                            if (!showSearch) {
+                                IconButton(onClick = { showSearch = true }) {
+                                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                                }
+                                Box {
+                                    IconButton(onClick = { showSortMenu = true }) {
+                                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.sort))
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSortMenu,
+                                        onDismissRequest = { showSortMenu = false }
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.sort_by),
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        ParcelSortOrder.entries.forEach { order ->
+                                            val labelRes = when (order) {
+                                                ParcelSortOrder.LAST_ACTIVITY -> R.string.sort_last_activity
+                                                ParcelSortOrder.DATE_ADDED -> R.string.sort_date_added
+                                                ParcelSortOrder.NAME -> R.string.sort_name
+                                                ParcelSortOrder.DAYS_IN_TRANSIT -> R.string.sort_days_in_transit
+                                                ParcelSortOrder.STATUS -> R.string.sort_status
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(labelRes)) },
+                                                onClick = {
+                                                    sortOrder = order
+                                                    viewModel.prefs.sortOrder = order.key
+                                                    showSortMenu = false
+                                                },
+                                                trailingIcon = {
+                                                    if (sortOrder == order) {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                val refreshingLabel = stringResource(R.string.refreshing)
+                                IconButton(
+                                    onClick = { viewModel.refreshAll() },
+                                    // Tapping during a refresh did nothing; say so instead.
+                                    enabled = !syncing,
+                                ) {
+                                    if (syncing) {
+                                        CircularProgressIndicator(
+                                            Modifier
+                                                .size(22.dp)
+                                                .semantics { contentDescription = refreshingLabel },
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh_all))
+                                    }
+                                }
+                                IconButton(onClick = onOpenSettings) {
+                                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
                                 }
                             }
-                            IconButton(onClick = onOpenSettings) {
-                                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                )
-                PrimaryTabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text(stringResource(R.string.tab_active)) }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text(stringResource(R.string.tab_archived)) }
-                    )
-                }
+                    PrimaryTabRow(selectedTabIndex = selectedTab) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            text = { Text(stringResource(R.string.tab_active)) }
+                        )
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = { Text(stringResource(R.string.tab_archived)) }
+                        )
+                    }
                 }
             }
         },
@@ -488,7 +474,7 @@ fun HomeScreen(
             // A pull is as deliberate as the toolbar button, so it gets the same (manual) cooldown.
             // With the background cooldown it skipped every number checked in the last ten
             // minutes, so a pull often spun and changed nothing.
-            onRefresh = { viewModel.refreshAll(force = true) },
+            onRefresh = { viewModel.refreshAll() },
             modifier = Modifier.padding(padding)
         ) {
             LazyColumn(
@@ -521,7 +507,6 @@ fun HomeScreen(
                                     selectedIds + entry.shipment.id
                                 }
                             } else {
-                                markActivitySeen(entry.shipment.id)
                                 onOpenDetail(entry.shipment.id)
                             }
                         },

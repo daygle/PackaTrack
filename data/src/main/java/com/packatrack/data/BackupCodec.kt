@@ -1,7 +1,10 @@
 package com.packatrack.data
 
+import java.nio.CharBuffer
+import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -21,6 +24,7 @@ object BackupCodec {
 
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val PBKDF2 = "PBKDF2WithHmacSHA256"
+    private const val HMAC = "HmacSHA256"
     private const val PBKDF2_ITERATIONS = 210_000
     private const val KEY_BITS = 256
     private const val TAG_BITS = 128
@@ -67,12 +71,45 @@ object BackupCodec {
         return cipher.doFinal(ciphertext)
     }
 
-    private fun deriveKey(passphrase: CharArray, salt: ByteArray): SecretKey {
+    private fun deriveKey(passphrase: CharArray, salt: ByteArray): SecretKey =
+        SecretKeySpec(platformKey(passphrase, salt) ?: hmacKey(passphrase, salt), "AES")
+
+    /** The platform's PBKDF2-HMAC-SHA256, or null where it has none (Android 7, API 24-25). */
+    internal fun platformKey(passphrase: CharArray, salt: ByteArray): ByteArray? {
+        val factory = try {
+            SecretKeyFactory.getInstance(PBKDF2)
+        } catch (_: NoSuchAlgorithmException) {
+            return null
+        }
         val spec = PBEKeySpec(passphrase, salt, PBKDF2_ITERATIONS, KEY_BITS)
         return try {
-            SecretKeySpec(SecretKeyFactory.getInstance(PBKDF2).generateSecret(spec).encoded, "AES")
+            factory.generateSecret(spec).encoded
         } finally {
             spec.clearPassword()
         }
+    }
+
+    /**
+     * The same derivation (RFC 8018) built on HMAC-SHA256, which every supported version has. The
+     * key is exactly one HMAC output long, so only the first PBKDF2 block is needed.
+     */
+    internal fun hmacKey(passphrase: CharArray, salt: ByteArray): ByteArray {
+        val encoded = Charsets.UTF_8.encode(CharBuffer.wrap(passphrase))
+        val password = ByteArray(encoded.remaining()).also(encoded::get)
+        encoded.array().fill(0)
+        val mac = Mac.getInstance(HMAC)
+        try {
+            mac.init(SecretKeySpec(password, HMAC))
+        } finally {
+            password.fill(0)
+        }
+        mac.update(salt)
+        var block = mac.doFinal(byteArrayOf(0, 0, 0, 1))
+        val key = block.copyOf()
+        repeat(PBKDF2_ITERATIONS - 1) {
+            block = mac.doFinal(block)
+            for (i in key.indices) key[i] = (key[i].toInt() xor block[i].toInt()).toByte()
+        }
+        return key
     }
 }

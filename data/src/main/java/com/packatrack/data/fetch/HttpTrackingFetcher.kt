@@ -154,7 +154,9 @@ class HttpTrackingFetcher(
         val now = System.currentTimeMillis()
         recentCainiao.entries.removeIf { now - it.value.capturedAt > CAINIAO_REUSE_MS }
         recentCainiao[key]?.let { cached ->
-            cached.response?.let { onRawResponse(owner, it) }
+            // Stamped with this leg's attempt: a failure older than the attempt is read as "no
+            // request was made", which would leave this leg without its error or its backoff.
+            cached.response?.let { onRawResponse(owner, it.copy(capturedAt = now)) }
             return cached.snapshot
         }
         var last: RawResponse? = null

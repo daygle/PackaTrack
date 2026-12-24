@@ -211,6 +211,14 @@ class CainiaoParserTest {
         assertEquals(listOf("36YPH337263201000935107", "UBI1234567890"), snap!!.relatedTrackingNumbers)
     }
 
+    @Test fun nullNumbersAreNotRelatedNumbers() {
+        val snap = CainiaoParser.parse(
+            """{"module":[{"mailNo":"LP00432432432CN","status":"TRANSIT","copyRealMailNo":null,"realMailNo":null,
+                "latestTrackingNumber":null,"alternateArticles":[null,{"trackingNumber":null}],"detailList":[]}]}""",
+        )
+        assertEquals(emptyList<String>(), snap!!.relatedTrackingNumbers)
+    }
+
     @Test fun parsesTraceNodeListShape() {
         val snap = CainiaoParser.parse(traceNodeShape)
         assertNotNull(snap)

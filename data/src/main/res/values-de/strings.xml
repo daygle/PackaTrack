@@ -15,4 +15,6 @@
     <string name="notice_channel_name">Paketänderungen</string>
     <string name="notice_channel_description">Zustellungen, Ausnahmen und Paketänderungen</string>
     <string name="notice_duplicate_removed">%1$s: Doppelte %2$s-Sendungsnummer %3$s in %4$s zusammengeführt</string>
+    <!-- Google withdrew (or never got) permission to read the user's mail. -->
+    <string name="notice_smart_import_access">Der intelligente Import ist pausiert. Erlaube den E-Mail-Zugriff unter Einstellungen &gt; Intelligenter Import.</string>
 </resources>

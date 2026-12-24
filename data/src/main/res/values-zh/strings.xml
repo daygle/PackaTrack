@@ -14,4 +14,6 @@
     <string name="notice_channel_name">包裹动态</string>
     <string name="notice_channel_description">配送更新、异常和包裹动态</string>
     <string name="notice_duplicate_removed">%1$s：重复的%2$s追踪号%3$s已合并至%4$s</string>
+    <!-- Google withdrew (or never got) permission to read the user's mail. -->
+    <string name="notice_smart_import_access">智能导入已暂停。请打开 设置 &gt; 智能导入，允许其读取您的邮件。</string>
 </resources>

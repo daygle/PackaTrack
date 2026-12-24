@@ -21,6 +21,7 @@ import com.packatrack.data.R
 object Notifier {
     private const val CHANNEL_ID = "parcel_changes"
     private const val SUMMARY_ID = 1001
+    private const val SMART_IMPORT_ID = 1002
 
     /** Extra on the notification's launch intent: the parcel to open on tap, if unambiguous. */
     const val EXTRA_OPEN_SHIPMENT_ID = "com.packatrack.app.OPEN_SHIPMENT_ID"
@@ -29,12 +30,8 @@ object Notifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val name = context.getString(R.string.notice_channel_name)
-            // A channel keeps the name it was first created with, so an install that predates the
-            // translations would stay English for ever. Recreate it once, when the stored name no
-            // longer matches the translated one (this also resets the user's importance choice).
-            manager.getNotificationChannel(CHANNEL_ID)?.let { existing ->
-                if (existing.name != name) manager.deleteNotificationChannel(CHANNEL_ID)
-            }
+            // Creating an existing channel again updates its name and description to the current
+            // language and keeps everything the user chose for it.
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = context.getString(R.string.notice_channel_description)
@@ -63,6 +60,18 @@ object Notifier {
             filtered.map { localizedText(context.resources, it) }.distinct(),
             targetShipmentId,
             prefs.biometricLock,
+        )
+    }
+
+    /** Tells the user that Smart Import stopped until they give it access to their mail again. */
+    fun postSmartImportPaused(context: Context) {
+        if (!PrefsStore(context).notificationsEnabled) return
+        post(
+            context,
+            listOf(context.getString(R.string.notice_smart_import_access)),
+            shipmentId = null,
+            redactContent = false,
+            notificationId = SMART_IMPORT_ID,
         )
     }
 
@@ -137,6 +146,7 @@ object Notifier {
         messages: List<String>,
         shipmentId: Long?,
         redactContent: Boolean,
+        notificationId: Int = SUMMARY_ID,
     ) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
@@ -149,8 +159,10 @@ object Notifier {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
         } ?: return
-        val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val style = NotificationCompat.InboxStyle().also { messages.take(5).forEach(it::addLine) }
+        val pending = PendingIntent.getActivity(context, notificationId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // One long message wraps; several become a list.
+        val style = messages.singleOrNull()?.let { NotificationCompat.BigTextStyle().bigText(it) }
+            ?: NotificationCompat.InboxStyle().also { messages.take(5).forEach(it::addLine) }
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_parcel)
             .setContentTitle(context.getString(R.string.notice_title))
@@ -171,6 +183,6 @@ object Notifier {
                         .build(),
                 )
         }
-        runCatching { NotificationManagerCompat.from(context).notify(SUMMARY_ID, builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId, builder.build()) }
     }
 }

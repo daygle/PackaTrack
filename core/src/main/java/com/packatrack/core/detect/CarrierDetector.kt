@@ -7,7 +7,7 @@ import com.packatrack.core.model.Carrier
  *
  * Patterns follow each carrier's published/public number formats:
  *  - Australia Post: classic UPU two letters + 9 digits + "AU"; and domestic-style
- *    alphanumeric numbers such as "AA123456789A" or the long 7-prefixed consignment ids.
+ *    alphanumeric numbers such as "AA12345678A" or the long 7-prefixed consignment ids.
  *  - Cainiao (UBI Smart Parcel / Global): typically "CN" + digits/letters + "CN"
  *    (e.g. CNConn..., CNGR...) or other prefixes under Cainiao's global network.
  *  - iMile: usually starts with "IM" or "IML" followed by alphanumerics.

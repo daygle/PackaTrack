@@ -79,6 +79,7 @@
     <string name="add_courier_title">Ajouter un transporteur</string>
     <string name="add_courier_hint">Suivre ce même colis avec un autre numéro de transporteur.</string>
     <string name="duplicate_number_error">Ce numéro est déjà associé à ce colis.</string>
+    <string name="number_on_other_parcel">Ce numéro est déjà suivi dans « %1$s ». Combinez plutôt les deux colis.</string>
     <string name="combine_parcels_title">Combiner les colis</string>
     <string name="no_candidates_hint">Il n\'y a pas d\'autres colis à combiner.</string>
     <string name="combine_hint">Choisissez un colis à fusionner avec celui-ci. Ses transporteurs, scans et historique seront transférés ici.</string>
@@ -107,6 +108,8 @@
     <string name="refresh_frequency">Fréquence d\'actualisation</string>
     <string name="wifi_only">Wi-Fi uniquement</string>
     <string name="wifi_only_hint">Réduire l\'utilisation des données mobiles</string>
+    <string name="auto_archive">Archiver automatiquement les colis livrés</string>
+    <string name="auto_archive_hint">Déplacer les colis vers Archivés une fois livrés</string>
     <string name="notifications_group">Notifications</string>
     <string name="app_alerts">Alertes de l\'application</string>
     <string name="app_alerts_hint">Activer toutes les mises à jour de colis</string>
@@ -124,6 +127,9 @@
     <string name="smart_import">Importation intelligente</string>
     <string name="smart_import_hint">Scanner automatiquement vos e-mails pour les nouveaux numéros de suivi.</string>
     <string name="smart_import_account">Compte : %1$s</string>
+    <string name="smart_import_access_title">Accès Google requis</string>
+    <string name="smart_import_access_hint">L\'importation intelligente est en pause tant que vous ne l\'autorisez pas à lire vos e-mails.</string>
+    <string name="smart_import_check_failed">Impossible de joindre Google. Réessayez plus tard.</string>
 
     <string name="lock_title">Verrouillage PackaTrack</string>
     <string name="lock_subtitle">Authentifiez-vous pour ouvrir l\'application</string>

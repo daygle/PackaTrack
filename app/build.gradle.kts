@@ -135,9 +135,7 @@ dependencies {
 
     // Backup/encryption tests exercise Room-backed database code directly.
     testImplementation(libs.room.runtime)
-    testImplementation(libs.room.ktx)
     androidTestImplementation(libs.room.runtime)
-    androidTestImplementation(libs.room.ktx)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

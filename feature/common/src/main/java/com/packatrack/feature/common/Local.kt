@@ -91,10 +91,10 @@ fun daysInTransit(startMs: Long?): Int {
 
 private const val DEFAULT_DATE_PATTERN = "dd MMM yyyy, HH:mm"
 
-// Built once per pattern per thread: SimpleDateFormat is neither thread-safe nor cheap to
+// Built once per pattern and language per thread: SimpleDateFormat is neither thread-safe nor cheap to
 // construct, and these are called for every card and timeline row on every recomposition.
-private val dateFormatters = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
-    override fun initialValue() = HashMap<String, SimpleDateFormat>()
+private val dateFormatters = object : ThreadLocal<HashMap<Pair<String, Locale>, SimpleDateFormat>>() {
+    override fun initialValue() = HashMap<Pair<String, Locale>, SimpleDateFormat>()
 }
 
 /**
@@ -103,7 +103,7 @@ private val dateFormatters = object : ThreadLocal<HashMap<String, SimpleDateForm
  * invalid. Carrier scan times go through TimeUtil.format instead, which shows them as reported.
  */
 fun formatLocalDateTime(timeMs: Long, pattern: String): String = dateFormatters.get()!!
-    .getOrPut(pattern) {
+    .getOrPut(pattern to Locale.getDefault()) {
         try {
             SimpleDateFormat(pattern, Locale.getDefault())
         } catch (_: IllegalArgumentException) {

@@ -4,10 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.packatrack.core.db.ChangeEntity
 import com.packatrack.core.model.Carrier
 import com.packatrack.data.PrefsStore
 import com.packatrack.data.TrackingRepository
-import com.packatrack.data.TrackingRepository.RefreshOutcome
 import com.packatrack.notify.Notifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,7 +31,7 @@ class HomeViewModel @Inject constructor(
     // Created once: a fresh Flow per recomposition would restart every database query.
     val activeShipments = repository.observeActive()
     val archivedShipments = repository.observeArchived()
-    val recentChanges = repository.observeRecentChanges()
+    val latestChangeTimes = repository.observeLatestChangeTimes()
     val firstEventTimes = repository.observeFirstEventTimes()
     val latestEvents = repository.observeLatestEvents()
 
@@ -47,7 +47,7 @@ class HomeViewModel @Inject constructor(
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
-    fun refreshAll(force: Boolean) = runSync { repository.refreshAll(force) }
+    fun refreshAll() = runSync { repository.refreshAll(force = true) }
 
     fun refreshShipment(shipmentId: Long) = runSync { repository.refreshShipment(shipmentId, force = true) }
 
@@ -66,8 +66,6 @@ class HomeViewModel @Inject constructor(
             repository.refreshShipment(newId, force = true)
         }
     }
-
-    fun delete(shipmentId: Long) = delete(listOf(shipmentId))
 
     fun delete(shipmentIds: Collection<Long>) {
         if (shipmentIds.isEmpty()) return
@@ -88,7 +86,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /** Manual refresh: a no-op while one is already running. */
-    private fun runSync(block: suspend () -> RefreshOutcome) {
+    private fun runSync(block: suspend () -> List<ChangeEntity>) {
         if (_syncing.value) return
         launchSync(block)
     }
@@ -100,12 +98,12 @@ class HomeViewModel @Inject constructor(
      */
     private var activeSyncs = 0
 
-    private fun launchSync(block: suspend () -> RefreshOutcome) {
+    private fun launchSync(block: suspend () -> List<ChangeEntity>) {
         activeSyncs++
         _syncing.value = true
         viewModelScope.launch {
             try {
-                Notifier.postChanges(context, block().notable)
+                Notifier.postChanges(context, block())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

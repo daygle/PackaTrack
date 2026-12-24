@@ -29,7 +29,7 @@ object AusPostParser {
         val root = JsonUtil.objOrNull(json) ?: return null
         // A free-account response that isn't authorised looks like:
         // {"error":{"context":"/track/events?q=..","message":"AUTHENTICATION_FAILED"}}
-        if (root.optJSONObject("error") != null || root.optString("errorCode").isNotBlank()) return null
+        if (root.optJSONObject("error") != null || JsonUtil.stringOr(root, "errorCode") != null) return null
 
         val items = root.optJSONArray("queryTrackedResponseItems")
             ?: root.optJSONArray("TrackedItems")
@@ -38,7 +38,7 @@ object AusPostParser {
         if (items.length() == 0) return null
         val item = items.optJSONObject(0) ?: return null
 
-        val number = item.optString("tracking_id").ifBlank { requestedNumber }
+        val number = JsonUtil.stringOr(item, "tracking_id") ?: requestedNumber
         val events = mutableListOf<TrackingEvent>()
         val shipments = item.optJSONArray("shipments") ?: JSONArray()
 
@@ -83,7 +83,7 @@ object AusPostParser {
                     if (desc.isBlank() && evType.isBlank()) continue
                     out += TrackingEvent(
                         trackingNumber = number,
-                        timeMs = TimeUtil.parse(node.optString("event_date_time")),
+                        timeMs = TimeUtil.parse(JsonUtil.stringOr(node, "event_date_time")),
                         description = desc.ifBlank { evType },
                         location = JsonUtil.stringOr(node, "location"),
                         statusCode = StatusText.map(evType.ifBlank { desc }),
