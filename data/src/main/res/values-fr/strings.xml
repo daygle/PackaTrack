@@ -16,4 +16,6 @@
     <string name="notice_channel_name">Changements de colis</string>
     <string name="notice_channel_description">Livraisons, exceptions et changements de colis</string>
     <string name="notice_duplicate_removed">%1$s : suivi %2$s en double %3$s fusionné dans %4$s</string>
+    <!-- Google withdrew (or never got) permission to read the user's mail. -->
+    <string name="notice_smart_import_access">L\'importation intelligente est en pause. Ouvrez Paramètres &gt; Importation intelligente pour l\'autoriser à lire vos e-mails.</string>
 </resources>

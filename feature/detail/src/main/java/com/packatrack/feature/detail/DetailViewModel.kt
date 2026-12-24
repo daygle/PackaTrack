@@ -57,6 +57,9 @@ class DetailViewModel @Inject constructor(
 
     fun observeShipment(id: Long): Flow<ShipmentWithLegs?> = repository.observeShipment(id)
 
+    /** The parcel this one was merged into, when that is why it no longer exists. */
+    fun mergedInto(id: Long): Long? = repository.mergedInto(id)
+
     fun observeEvents(id: Long): Flow<List<EventEntity>> = repository.observeEvents(id)
 
     /** Events the app recorded itself (a merged duplicate leg), shown in the parcel timeline. */

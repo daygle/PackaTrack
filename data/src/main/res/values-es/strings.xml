@@ -16,4 +16,6 @@
     <string name="notice_channel_name">Cambios de paquetes</string>
     <string name="notice_channel_description">Entregas, incidencias y cambios de paquetes</string>
     <string name="notice_duplicate_removed">%1$s: Seguimiento %2$s duplicado %3$s fusionado en %4$s</string>
+    <!-- Google withdrew (or never got) permission to read the user's mail. -->
+    <string name="notice_smart_import_access">La importación inteligente está en pausa. Abre Ajustes &gt; Importación inteligente para permitirle leer tu correo.</string>
 </resources>

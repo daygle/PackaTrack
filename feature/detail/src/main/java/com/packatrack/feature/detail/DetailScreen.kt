@@ -88,7 +88,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
+import kotlinx.coroutines.flow.map
 import com.packatrack.core.db.ChangeEntity
 import com.packatrack.core.db.OrderItemEntity
 import com.packatrack.core.db.ShipmentWithLegs
@@ -129,6 +132,9 @@ import com.packatrack.feature.common.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
+/** What the database holds for the parcel; a separate type so "gone" differs from "not read yet". */
+private class LoadedParcel(val entry: ShipmentWithLegs?)
+
 /** One row of the parcel timeline: a carrier scan, or an event the app recorded itself. */
 private sealed interface TimelineItem {
     /** Stable list key, unique across both kinds. */
@@ -150,15 +156,17 @@ private sealed interface TimelineItem {
 fun DetailScreen(
     id: Long,
     onBack: () -> Unit,
+    onOpenParcel: (id: Long) -> Unit,
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
 
     // Remembered per id: a fresh Flow on each recomposition would restart the query.
-    val entryFlow = remember(id) { viewModel.observeShipment(id) }
+    val entryFlow = remember(id) { viewModel.observeShipment(id).map(::LoadedParcel) }
     val eventsFlow = remember(id) { viewModel.observeEvents(id) }
     val changesFlow = remember(id) { viewModel.observeChanges(id) }
-    val entry by entryFlow.collectAsStateWithLifecycle(initialValue = null)
+    val loaded by entryFlow.collectAsStateWithLifecycle(initialValue = null)
+    val entry = loaded?.entry
     val timelineRaw by eventsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val changesRaw by changesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeParcels by viewModel.activeShipments.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -217,6 +225,16 @@ fun DetailScreen(
     // A leg that only repeats another courier's scans is left over from the old related-number
     // handling; opening the parcel clears it (see TrackingRepository.removeDuplicateLegs).
     LaunchedEffect(id) { viewModel.removeDuplicateLegs(id) }
+
+    // The parcel can disappear while it is open: a refresh finds it is the same physical parcel as
+    // another one, or a restore replaces it. Follow it, or leave, instead of showing an empty page.
+    val gone = loaded != null && entry == null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(id, gone) {
+        // Resumed means still the current screen: after deleting from here it is already closing,
+        // and leaving a second time would close the screen behind it.
+        if (gone) lifecycle.withResumed { viewModel.mergedInto(id)?.let(onOpenParcel) ?: onBack() }
+    }
 
     // Everything recorded for this parcel is on screen, however it was opened (the list or a
     // notification) - including what a refresh adds while it is open.
@@ -431,10 +449,21 @@ fun DetailScreen(
         }
     }
 
+    // Archived parcels can be combined too (a parcel archived early often turns out to be the
+    // other half of this one); they are listed after the active ones and labelled.
+    val combineCandidates = remember(activeParcels, archivedParcels, id) {
+        (activeParcels + archivedParcels).filter { it.shipment.id != id }
+    }
     if ((showAddCourier) && (shipment != null)) {
         AddCourierDialog(
             existing = legs,
+            otherParcels = combineCandidates,
+            namer = namer,
             onDismiss = { showAddCourier = false },
+            onCombine = { sourceId ->
+                showAddCourier = false
+                pendingCombineId = sourceId
+            },
             onAdd = { number, carrier ->
                 showAddCourier = false
                 viewModel.addCourier(id, number, carrier)
@@ -442,11 +471,6 @@ fun DetailScreen(
         )
     }
 
-    // Archived parcels can be combined too (a parcel archived early often turns out to be the
-    // other half of this one); they are listed after the active ones and labelled.
-    val combineCandidates = remember(activeParcels, archivedParcels, id) {
-        (activeParcels + archivedParcels).filter { it.shipment.id != id }
-    }
     if (showCombine) {
         CombineDialog(
             candidates = combineCandidates,
@@ -1129,7 +1153,10 @@ private fun TimelineRow(
 @Composable
 private fun AddCourierDialog(
     existing: List<TrackingLegEntity>,
+    otherParcels: List<ShipmentWithLegs>,
+    namer: ParcelNamer,
     onDismiss: () -> Unit,
+    onCombine: (sourceId: Long) -> Unit,
     onAdd: (number: String, carrier: Carrier?) -> Unit,
 ) {
     var number by rememberSaveable { mutableStateOf(value = "") }
@@ -1142,16 +1169,25 @@ private fun AddCourierDialog(
     val chosen = override ?: detected
     // Stored numbers are normalized, so compare like with like.
     val duplicate = existing.any { it.trackingNumber == normalized }
+    // A number is tracked on one parcel only, so adding it here would do nothing. Two parcels with
+    // the same number are one parcel: offer to combine them instead.
+    val owner = if (duplicate) null else {
+        otherParcels.firstOrNull { parcel -> parcel.legs.any { it.trackingNumber == normalized } }
+    }
     // Same feedback as the add-parcel dialog; the button used to just stay disabled with no reason.
     val tooShort = normalized.isNotEmpty() && normalized.length < FingerprintUtil.MIN_NUMBER_LENGTH
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(
-                enabled = normalized.length >= FingerprintUtil.MIN_NUMBER_LENGTH && !duplicate,
-                onClick = { onAdd(trimmed, chosen) },
-            ) { Text(stringResource(R.string.add_courier_title)) }
+            if (owner != null) {
+                Button(onClick = { onCombine(owner.shipment.id) }) { Text(stringResource(R.string.combine)) }
+            } else {
+                Button(
+                    enabled = normalized.length >= FingerprintUtil.MIN_NUMBER_LENGTH && !duplicate,
+                    onClick = { onAdd(trimmed, chosen) },
+                ) { Text(stringResource(R.string.add_courier_title)) }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         title = { Text(stringResource(R.string.add_courier_title)) },
@@ -1165,11 +1201,17 @@ private fun AddCourierDialog(
                 OutlinedTextField(
                     value = number, onValueChange = { number = it },
                     label = { Text(stringResource(R.string.tracking_number_label)) }, singleLine = true,
-                    isError = duplicate || tooShort,
+                    isError = duplicate || owner != null || tooShort,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (duplicate) {
                     Text(stringResource(R.string.duplicate_number_error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                } else if (owner != null) {
+                    Text(
+                        stringResource(R.string.number_on_other_parcel, namer.name(owner)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 } else if (tooShort) {
                     val minChars = FingerprintUtil.MIN_NUMBER_LENGTH
                     Text(

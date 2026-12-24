@@ -379,7 +379,14 @@ private fun PackaTrackNavHost(
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
-            DetailScreen(id = id, onBack = { nav.popBackStack() })
+            DetailScreen(
+                id = id,
+                onBack = { nav.popBackStack() },
+                // Replaces the parcel that was merged away, so Back does not return to it.
+                onOpenParcel = { target ->
+                    nav.navigate("detail/$target") { popUpTo("detail/{id}") { inclusive = true } }
+                },
+            )
         }
         composable("settings") {
             SettingsScreen(

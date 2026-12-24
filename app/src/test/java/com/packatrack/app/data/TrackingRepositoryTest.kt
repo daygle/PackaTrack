@@ -163,6 +163,53 @@ class TrackingRepositoryTest {
     }
 
     @Test
+    fun `auto-archive leaves a delivered parcel the user unarchived`() = runTest {
+        every { prefs.autoArchiveDelivered } returns true
+        every { prefs.isKeptActive(1L) } returns true
+        val leg = skippedLeg(10L, shipmentId = 1L, statusCode = "DELIVERED")
+        coEvery { legs.allActiveLegs() } returns listOf(leg)
+        coEvery { legs.legsForShipment(1L) } returns listOf(leg)
+        coEvery { shipments.byId(1L) } returns ShipmentEntity(id = 1L)
+
+        repository.unarchive(1L)
+        repository.refreshAll()
+
+        coVerify { prefs.setKeptActive(1L, true) }
+        coVerify(exactly = 0) { shipments.setArchived(1L, true) }
+    }
+
+    @Test
+    fun `a parcel unarchived in transit is archived again once delivered`() = runTest {
+        every { prefs.autoArchiveDelivered } returns true
+        every { prefs.isKeptActive(1L) } returns true
+        val leg = skippedLeg(10L, shipmentId = 1L, statusCode = "IN_TRANSIT")
+        coEvery { legs.allActiveLegs() } returns listOf(leg)
+        coEvery { legs.legsForShipment(1L) } returns listOf(leg)
+
+        repository.refreshAll()
+
+        coVerify { prefs.setKeptActive(1L, false) }
+    }
+
+    @Test
+    fun `a merged parcel leads to the one it ended up in`() = runTest {
+        coEvery { shipments.byId(any()) } answers { ShipmentEntity(id = firstArg(), title = "Parcel") }
+
+        repository.combineInto(targetId = 2L, sourceId = 1L)
+        repository.combineInto(targetId = 3L, sourceId = 2L)
+
+        assertEquals(3L, repository.mergedInto(1L))
+        assertEquals(3L, repository.mergedInto(2L))
+        assertEquals(null, repository.mergedInto(3L))
+
+        // A restored backup can bring a merged parcel back, to be merged the other way round.
+        repository.combineInto(targetId = 1L, sourceId = 3L)
+        assertEquals(1L, repository.mergedInto(3L))
+        assertEquals(1L, repository.mergedInto(2L))
+        assertEquals(null, repository.mergedInto(1L))
+    }
+
+    @Test
     fun `removing several duplicates of one leg keeps every number as an alias`() = runTest {
         val survivor = TrackingLegEntity(id = 1L, shipmentId = 5L, trackingNumber = "LP0000001", carrierId = "cainiao")
         val parcelLegs = listOf(

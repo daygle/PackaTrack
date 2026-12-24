@@ -107,6 +107,7 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         get() = HistorySortOrder.fromKey(prefs.getString(KEY_HISTORY_SORT, null))
         set(value) = prefs.edit { putString(KEY_HISTORY_SORT, value.key) }
 
+    /** Moves a parcel to the archive once it is delivered. Off by default. */
     var autoArchiveDelivered: Boolean
         get() = prefs.getBoolean(KEY_AUTO_ARCHIVE, false)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_ARCHIVE, value) }
@@ -118,6 +119,11 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
     var smartImportAccount: String?
         get() = prefs.getString(KEY_SMART_ACCOUNT, null)
         set(value) = prefs.edit { putString(KEY_SMART_ACCOUNT, value) }
+
+    /** True while Smart Import is stopped because Google needs the user to grant access (again). */
+    var smartImportNeedsAccess: Boolean
+        get() = prefs.getBoolean(KEY_SMART_NEEDS_ACCESS, false)
+        set(value) = prefs.edit { putBoolean(KEY_SMART_NEEDS_ACCESS, value) }
 
     /** When Gmail Smart Import last completed, so each run only scans newer mail. */
     var smartImportLastRunAt: Long
@@ -156,11 +162,25 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
     fun markActivitySeen(shipmentId: Long, at: Long) =
         prefs.edit { putLong(activitySeenKey(shipmentId), at) }
 
-    /** Drops a parcel's stored "seen" timestamp, e.g. when the parcel is deleted. */
-    fun clearActivitySeen(shipmentId: Long) =
-        prefs.edit { remove(activitySeenKey(shipmentId)) }
-
     private fun activitySeenKey(shipmentId: Long) = "$KEY_ACTIVITY_SEEN_PREFIX$shipmentId"
+
+    /**
+     * True when the user took this parcel out of the archive themselves, so [autoArchiveDelivered]
+     * must not put it straight back on the next refresh.
+     */
+    fun isKeptActive(shipmentId: Long): Boolean = prefs.getBoolean(keepActiveKey(shipmentId), false)
+
+    fun setKeptActive(shipmentId: Long, keep: Boolean) = prefs.edit {
+        if (keep) putBoolean(keepActiveKey(shipmentId), true) else remove(keepActiveKey(shipmentId))
+    }
+
+    private fun keepActiveKey(shipmentId: Long) = "$KEY_KEEP_ACTIVE_PREFIX$shipmentId"
+
+    /** Drops everything stored for one parcel, when the parcel is deleted. */
+    fun forgetParcel(shipmentId: Long) = prefs.edit {
+        remove(activitySeenKey(shipmentId))
+        remove(keepActiveKey(shipmentId))
+    }
 
     var transitGreenDays: Int
         get() = prefs.getInt(KEY_TRANSIT_GREEN, 15)
@@ -215,11 +235,13 @@ class PrefsStore @Inject constructor(@ApplicationContext private val context: Co
         const val KEY_AUTO_ARCHIVE = "auto_archive_delivered"
         const val KEY_SMART_IMPORT = "smart_import_enabled"
         const val KEY_SMART_ACCOUNT = "smart_import_account"
+        const val KEY_SMART_NEEDS_ACCESS = "smart_import_needs_access"
         const val KEY_SMART_LAST_RUN = "smart_import_last_run_at"
         const val KEY_BIOMETRIC_LOCK = "biometric_lock"
         const val KEY_LOCK_GRACE = "lock_grace_seconds"
         const val KEY_ACTIVITY_DISMISSED = "recent_activity_dismissed_at"
         const val KEY_ACTIVITY_SEEN_PREFIX = "activity_seen_"
+        const val KEY_KEEP_ACTIVE_PREFIX = "keep_active_"
         const val KEY_TRANSIT_GREEN = "transit_green_days"
         const val KEY_TRANSIT_YELLOW = "transit_yellow_days"
         const val KEY_TRANSIT_ORANGE = "transit_orange_days"

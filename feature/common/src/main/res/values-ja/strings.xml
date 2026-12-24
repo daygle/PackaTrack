@@ -75,6 +75,7 @@
     <string name="add_courier_title">配送業者を追加</string>
     <string name="add_courier_hint">別の配送業者で同じ荷物を追跡します。</string>
     <string name="duplicate_number_error">この番号は既にこの荷物に紐付いています。</string>
+    <string name="number_on_other_parcel">この番号は「%1$s」で既に追跡中です。代わりに 2 つの荷物を統合してください。</string>
     <string name="combine_parcels_title">荷物を統合</string>
     <string name="no_candidates_hint">統合できる他の荷物がありません。</string>
     <string name="combine_hint">統合する荷物を選択してください。配送業者、スキャン記録、履歴がここに移動します。</string>
@@ -103,6 +104,8 @@
     <string name="refresh_frequency">更新頻度</string>
     <string name="wifi_only">Wi-Fiのみ</string>
     <string name="wifi_only_hint">モバイルデータ使用量を削減</string>
+    <string name="auto_archive">配達完了を自動アーカイブ</string>
+    <string name="auto_archive_hint">配達が完了した荷物をアーカイブ済みに移動します</string>
     <string name="notifications_group">通知</string>
     <string name="app_alerts">アプリアラート</string>
     <string name="app_alerts_hint">すべての荷物更新を有効にする</string>
@@ -120,6 +123,9 @@
     <string name="smart_import">スマートインポート</string>
     <string name="smart_import_hint">メールを自動スキャンして新しい追跡番号を検出します。</string>
     <string name="smart_import_account">アカウント: %1$s</string>
+    <string name="smart_import_access_title">Google へのアクセスが必要です</string>
+    <string name="smart_import_access_hint">メールの読み取りを許可するまで、スマートインポートは一時停止しています。</string>
+    <string name="smart_import_check_failed">Google に接続できませんでした。後でもう一度お試しください。</string>
 
     <string name="lock_title">PackaTrack ロック</string>
     <string name="lock_subtitle">アプリを開くには認証が必要です</string>

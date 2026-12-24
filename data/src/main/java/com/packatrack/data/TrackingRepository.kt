@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,6 +59,13 @@ class TrackingRepository @Inject constructor(
      */
     private val _rawResponses = MutableStateFlow<Map<String, RawResponse>>(emptyMap())
     val rawResponses: StateFlow<Map<String, RawResponse>> = _rawResponses.asStateFlow()
+
+    /** Parcels folded into another one during this run: removed parcel id -> the one it became. */
+    private val mergedInto = ConcurrentHashMap<Long, Long>()
+
+    /** The parcel that [shipmentId] was merged into, following later merges, or null if none. */
+    fun mergedInto(shipmentId: Long): Long? =
+        generateSequence(mergedInto[shipmentId]) { mergedInto[it] }.lastOrNull()
 
     private val httpFetcher = HttpTrackingFetcher(
         ausPostKey = { prefs.ausPostApiKey },
@@ -398,6 +406,12 @@ class TrackingRepository @Inject constructor(
         events.reassignShipment(sourceId, targetId)
         changes.reassignShipment(sourceId, targetId)
         shipments.deleteById(sourceId)
+        // Set before the transaction commits, so a screen that sees the parcel vanish can look it
+        // up. Only read for a parcel that is gone, so a rolled-back merge does no harm.
+        // The target exists again if a restored backup brought it back, so an older entry for it is
+        // dropped; two entries pointing at each other would never end.
+        mergedInto.remove(targetId)
+        mergedInto[sourceId] = targetId
 
         // Carry the source's name forward if the target lacked one.
         if (target.title == null && source.title != null) shipments.setTitle(targetId, source.title)
@@ -429,14 +443,20 @@ class TrackingRepository @Inject constructor(
             legs.deleteForShipment(shipmentId)
             shipments.deleteById(shipmentId)
         }
-        prefs.clearActivitySeen(shipmentId)
+        prefs.forgetParcel(shipmentId)
     }
 
     /** Hides a parcel from the main list. */
-    suspend fun archive(shipmentId: Long) = shipments.setArchived(shipmentId, archived = true)
+    suspend fun archive(shipmentId: Long) {
+        prefs.setKeptActive(shipmentId, keep = false)
+        shipments.setArchived(shipmentId, archived = true)
+    }
 
-    /** Restores a parcel to the main list. */
-    suspend fun unarchive(shipmentId: Long) = shipments.setArchived(shipmentId, archived = false)
+    /** Restores a parcel to the main list, where auto-archiving then leaves it alone. */
+    suspend fun unarchive(shipmentId: Long) {
+        prefs.setKeptActive(shipmentId, keep = true)
+        shipments.setArchived(shipmentId, archived = false)
+    }
 
     /* ---------- refresh / detection ---------- */
 
@@ -497,8 +517,8 @@ class TrackingRepository @Inject constructor(
      * com.packatrack.core.model.overallStatusCode): a single leg reporting DELIVERED does not
      * settle the parcel while another leg's newest scan is fresher - e.g. the origin carrier's
      * premature "delivered to destination stream" beat must not archive a parcel that is still
-     * moving on the destination leg. Skips parcels already archived, and only touches shipments
-     * that actually have legs.
+     * moving on the destination leg. Skips parcels already archived or that the user took back out
+     * of the archive, and only touches shipments that actually have legs.
      */
     private suspend fun autoArchiveDeliveredParcels(shipmentIds: List<Long>) {
         if (shipmentIds.isEmpty()) return
@@ -508,7 +528,13 @@ class TrackingRepository @Inject constructor(
         for (shipmentId in shipmentIds) {
             val shipmentLegs = legs.legsForShipment(shipmentId)
             if (shipmentLegs.isEmpty()) continue
-            if (overallStatusCode(shipmentLegs, newestEventMsByLeg) != "DELIVERED") continue
+            val keptActive = prefs.isKeptActive(shipmentId)
+            if (overallStatusCode(shipmentLegs, newestEventMsByLeg) != "DELIVERED") {
+                // Unarchived while still on its way: archive it normally once it does arrive.
+                if (keptActive) prefs.setKeptActive(shipmentId, keep = false)
+                continue
+            }
+            if (keptActive) continue
             val shipment = shipments.byId(shipmentId) ?: continue
             if (!shipment.archived) shipments.setArchived(shipmentId, archived = true)
         }

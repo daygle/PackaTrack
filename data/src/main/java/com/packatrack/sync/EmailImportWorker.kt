@@ -10,8 +10,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.packatrack.data.di.DataEntryPoint
-import com.packatrack.core.detect.CarrierDetector
+import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
 import com.google.api.services.gmail.Gmail
+import com.packatrack.data.PrefsStore
+import com.packatrack.notify.Notifier
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,12 @@ class EmailImportWorker(
             return Result.success()
         }
 
+        when (GmailAuth.checkAccess(applicationContext, account)) {
+            GmailAccess.Granted -> Unit
+            is GmailAccess.NeedsConsent, GmailAccess.AccountMissing -> return pauseForAccess(prefs)
+            GmailAccess.Unavailable -> return Result.retry()
+        }
+
         val startedAt = System.currentTimeMillis()
         return try {
             val service = GmailAuth.gmailService(applicationContext, account)
@@ -47,15 +55,12 @@ class EmailImportWorker(
                 val found = linkedSetOf<String>()
                 for (id in messageIds(service, query)) {
                     ensureActive()
-                    // The snippet is all we read, so skip downloading the full body.
+                    // The snippet and headers are all we read, so skip downloading the full body.
                     val message = service.users().messages().get("me", id).setFormat("metadata").execute()
-                    CANDIDATE.findAll(message.snippet.orEmpty())
-                        .map { it.value.uppercase() }
-                        // Real tracking numbers are digit-heavy; this keeps ordinary words such as
-                        // "IMPORTANT" (which fits the iMile pattern) from becoming parcels.
-                        .filter { candidate -> candidate.count(Char::isDigit) >= MIN_DIGITS }
-                        .filter { CarrierDetector.detectAll(it).isNotEmpty() }
-                        .forEach(found::add)
+                    val headers = message.payload?.headers.orEmpty()
+                        .filter { it.name.equals("From", ignoreCase = true) || it.name.equals("Subject", ignoreCase = true) }
+                        .mapNotNull { it.value }
+                    found += trackingNumbersInEmail(message.snippet.orEmpty(), headers)
                 }
                 found
             }
@@ -72,13 +77,30 @@ class EmailImportWorker(
             }
 
             prefs.smartImportLastRunAt = startedAt
+            prefs.smartImportNeedsAccess = false
             Result.success()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UserRecoverableAuthIOException) {
+            // A token that looked valid above can still turn out to be revoked on first use.
+            Log.w(TAG, "Gmail access was withdrawn", e)
+            pauseForAccess(prefs)
         } catch (e: Exception) {
             Log.e(TAG, "Email import failed", e)
             Result.retry()
         }
+    }
+
+    /**
+     * Only the user can restore access, so retrying is pointless: flag it for the Smart Import
+     * settings page and say so once. The scanned-up-to time stays put, so no mail is missed.
+     */
+    private fun pauseForAccess(prefs: PrefsStore): Result {
+        if (!prefs.smartImportNeedsAccess) {
+            prefs.smartImportNeedsAccess = true
+            Notifier.postSmartImportPaused(applicationContext)
+        }
+        return Result.success()
     }
 
     /**
@@ -100,11 +122,9 @@ class EmailImportWorker(
     companion object {
         private const val TAG = "EmailImportWorker"
         private const val LOOKBACK_MS = 7L * 24 * 60 * 60 * 1000
-        private const val MIN_DIGITS = 6
 
         /** Upper bound on one run (100 messages a page), so it stays within WorkManager's time limit. */
         private const val MAX_PAGES = 5
-        private val CANDIDATE = Regex("\\b[A-Z0-9]{8,25}\\b", RegexOption.IGNORE_CASE)
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<EmailImportWorker>(12, TimeUnit.HOURS)

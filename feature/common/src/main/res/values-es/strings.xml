@@ -79,6 +79,7 @@
     <string name="add_courier_title">Añadir un transportista</string>
     <string name="add_courier_hint">Rastrea este mismo paquete con el número de otro proveedor.</string>
     <string name="duplicate_number_error">Ese número ya está en este paquete.</string>
+    <string name="number_on_other_parcel">Este número ya se sigue en «%1$s». Combina los dos paquetes.</string>
     <string name="combine_parcels_title">Combinar paquetes</string>
     <string name="no_candidates_hint">No hay otros paquetes para combinar.</string>
     <string name="combine_hint">Elige un paquete para plegarlo en este. Sus transportistas, escaneos e historial se mueven aquí.</string>
@@ -107,6 +108,8 @@
     <string name="refresh_frequency">Frecuencia de actualización</string>
     <string name="wifi_only">Solo Wi-Fi</string>
     <string name="wifi_only_hint">Reducir el uso de datos móviles</string>
+    <string name="auto_archive">Archivar entregados automáticamente</string>
+    <string name="auto_archive_hint">Mover los paquetes a Archivados cuando se entreguen</string>
     <string name="notifications_group">Notificaciones</string>
     <string name="app_alerts">Alertas de la aplicación</string>
     <string name="app_alerts_hint">Habilitar todas las actualizaciones de paquetes</string>
@@ -124,6 +127,9 @@
     <string name="smart_import">Importación inteligente</string>
     <string name="smart_import_hint">Escanea automáticamente tu correo electrónico en busca de nuevos números de seguimiento.</string>
     <string name="smart_import_account">Cuenta: %1$s</string>
+    <string name="smart_import_access_title">Se necesita acceso a Google</string>
+    <string name="smart_import_access_hint">La importación inteligente está en pausa hasta que le permitas leer tu correo.</string>
+    <string name="smart_import_check_failed">No se pudo conectar con Google. Inténtalo más tarde.</string>
 
     <string name="lock_title">Bloqueo de PackaTrack</string>
     <string name="lock_subtitle">Autentícate para abrir la aplicación</string>

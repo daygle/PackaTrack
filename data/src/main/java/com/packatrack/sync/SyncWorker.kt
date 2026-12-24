@@ -3,6 +3,7 @@ package com.packatrack.sync
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
 import android.os.BatteryManager
 import android.util.Log
 import androidx.work.Constraints
@@ -29,18 +30,22 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, DataEntryPoint::class.java)
         val repo = entryPoint.repository()
+        val prefs = entryPoint.prefs()
 
         // Adaptive Sync: Skip during quiet hours (11 PM - 7 AM) or low battery (<15%) to save power.
         val quietMs = quietHoursRemainingMs(Calendar.getInstance())
         if (quietMs > 0) {
             // A daily schedule comes round at about the same hour, so one that lands at night would
             // be skipped every time. Shorter schedules simply run again in the morning.
-            val prefs = entryPoint.prefs()
             if (prefs.syncIntervalHours > QUIET_HOURS_LENGTH) {
                 scheduleAfterQuietHours(applicationContext, quietMs, prefs.wifiOnlySync)
             }
             return Result.success()
         }
+
+        // The catch-up keeps the network constraint it was queued with, so Wi-Fi-only switched on
+        // since then has to be honoured here.
+        if (CATCH_UP_TAG in tags && prefs.wifiOnlySync && isNetworkMetered()) return Result.retry()
 
         val batteryStatus = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -63,7 +68,11 @@ class SyncWorker(
         }
     }
 
+    private fun isNetworkMetered(): Boolean =
+        applicationContext.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+
     companion object {
+        private const val CATCH_UP_TAG = "packatrack-catch-up"
         private const val QUIET_START_HOUR = 23
         private const val QUIET_END_HOUR = 7
         private const val QUIET_HOURS_LENGTH = 24 - QUIET_START_HOUR + QUIET_END_HOUR
@@ -88,6 +97,7 @@ class SyncWorker(
                 "packatrack-morning-sync",
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<SyncWorker>()
+                    .addTag(CATCH_UP_TAG)
                     .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                     .setConstraints(networkConstraint(wifiOnly))
                     .build(),

@@ -79,6 +79,7 @@
     <string name="add_courier_title">Adicionar transportadora</string>
     <string name="add_courier_hint">Rastrear este mesmo pacote com outro número.</string>
     <string name="duplicate_number_error">Este número já está vinculado a este pacote.</string>
+    <string name="number_on_other_parcel">Este número já é rastreado em “%1$s”. Combine os dois pacotes.</string>
     <string name="combine_parcels_title">Combinar pacotes</string>
     <string name="no_candidates_hint">Não há outros pacotes para combinar.</string>
     <string name="combine_hint">Escolha um pacote para fundir com este. Suas transportadoras, varreduras e histórico serão movidos para cá.</string>
@@ -107,6 +108,8 @@
     <string name="refresh_frequency">Frequência de atualização</string>
     <string name="wifi_only">Somente Wi-Fi</string>
     <string name="wifi_only_hint">Reduzir uso de dados móveis</string>
+    <string name="auto_archive">Arquivar entregues automaticamente</string>
+    <string name="auto_archive_hint">Mover pacotes para Arquivados depois de entregues</string>
     <string name="notifications_group">Notificações</string>
     <string name="app_alerts">Alertas do app</string>
     <string name="app_alerts_hint">Ativar todas as atualizações de pacotes</string>
@@ -124,6 +127,9 @@
     <string name="smart_import">Importação inteligente</string>
     <string name="smart_import_hint">Escanear automaticamente seus e-mails em busca de novos números de rastreamento.</string>
     <string name="smart_import_account">Conta: %1$s</string>
+    <string name="smart_import_access_title">Acesso ao Google necessário</string>
+    <string name="smart_import_access_hint">A importação inteligente está pausada até você permitir que ela leia seus e-mails.</string>
+    <string name="smart_import_check_failed">Não foi possível conectar ao Google. Tente mais tarde.</string>
 
     <string name="lock_title">Bloqueio do PackaTrack</string>
     <string name="lock_subtitle">Autentique-se para abrir o app</string>

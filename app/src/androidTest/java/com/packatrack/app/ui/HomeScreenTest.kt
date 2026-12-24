@@ -3,6 +3,7 @@ package com.packatrack.app.ui
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,6 +20,7 @@ import com.packatrack.core.db.TrackingLegEntity
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +64,10 @@ class HomeScreenTest {
     /** Active parcels shown on Home; tests publish their fixtures here. */
     private val activeShipments = MutableStateFlow<List<ShipmentWithLegs>>(emptyList())
 
+    /** Parcel 1 as its own screen sees it; null once it is gone. */
+    private val openShipment = MutableStateFlow<ShipmentWithLegs?>(null)
+    private val mergeTargets = mutableMapOf<Long, Long>()
+
     // The activity (and so HomeViewModel, which reads these flows once) is launched before
     // @Before runs, so the stubs must be in place when the mock is created.
     @BindValue
@@ -73,6 +79,14 @@ class HomeScreenTest {
         every { observeFirstEventTimes() } returns flowOf(emptyMap())
         every { observeLatestEvents() } returns flowOf(emptyMap())
         every { observeLatestEventMsByLeg() } returns flowOf(emptyMap())
+        every { observeShipment(any()) } answers { flowOf(null) }
+        every { observeShipment(1L) } returns openShipment
+        every { observeShipment(2L) } returns flowOf(entry(2, "Combined Box", "CNBOX222222"))
+        every { observeEvents(any()) } returns flowOf(emptyList())
+        every { observeChangesFor(any()) } returns flowOf(emptyList())
+        every { rawResponses } returns MutableStateFlow(emptyMap())
+        every { mergedInto(any()) } answers { mergeTargets[firstArg()] }
+        coEvery { removeDuplicateLegs(any()) } returns emptyList()
     }
 
     @Before
@@ -165,6 +179,37 @@ class HomeScreenTest {
     fun clickingSettings_navigatesToSettings() {
         composeTestRule.onNodeWithContentDescription("Settings").performClick()
         composeTestRule.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    private fun openDeskLamp() {
+        val lamp = entry(1, "Desk Lamp", "CNLAMP111111")
+        openShipment.value = lamp
+        activeShipments.value = listOf(lamp)
+        composeTestRule.onNodeWithText("Desk Lamp").performClick()
+        // Only the parcel screen has this action.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription("Edit parcel").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun openParcelMergedAway_showsTheParcelItBecame() {
+        openDeskLamp()
+        mergeTargets[1L] = 2L
+        openShipment.value = null
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Combined Box").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun openParcelRemoved_returnsToTheList() {
+        openDeskLamp()
+        activeShipments.value = emptyList()
+        openShipment.value = null
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("No Parcels Tracking").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

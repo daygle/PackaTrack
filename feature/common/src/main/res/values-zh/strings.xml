@@ -75,6 +75,7 @@
     <string name="add_courier_title">添加快递公司</string>
     <string name="add_courier_hint">使用其他号码追踪同一个包裹。</string>
     <string name="duplicate_number_error">该号码已关联到此包裹。</string>
+    <string name="number_on_other_parcel">该号码已在“%1$s”中追踪。请改为合并这两个包裹。</string>
     <string name="combine_parcels_title">合并包裹</string>
     <string name="no_candidates_hint">没有可合并的其他包裹。</string>
     <string name="combine_hint">选择要合并的包裹。其快递公司、扫描记录和历史将转移到这里。</string>
@@ -103,6 +104,8 @@
     <string name="refresh_frequency">刷新频率</string>
     <string name="wifi_only">仅Wi-Fi</string>
     <string name="wifi_only_hint">减少移动数据使用</string>
+    <string name="auto_archive">自动归档已送达包裹</string>
+    <string name="auto_archive_hint">包裹送达后移至已归档</string>
     <string name="notifications_group">通知</string>
     <string name="app_alerts">应用提醒</string>
     <string name="app_alerts_hint">启用所有包裹更新通知</string>
@@ -120,6 +123,9 @@
     <string name="smart_import">智能导入</string>
     <string name="smart_import_hint">自动扫描邮件中的新追踪号码。</string>
     <string name="smart_import_account">账户: %1$s</string>
+    <string name="smart_import_access_title">需要 Google 访问权限</string>
+    <string name="smart_import_access_hint">智能导入已暂停，请允许其读取您的邮件。</string>
+    <string name="smart_import_check_failed">无法连接到 Google，请稍后重试。</string>
 
     <string name="lock_title">PackaTrack 锁定</string>
     <string name="lock_subtitle">请验证身份以打开应用</string>

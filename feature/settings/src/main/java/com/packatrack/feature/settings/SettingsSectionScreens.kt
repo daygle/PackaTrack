@@ -78,6 +78,7 @@ import com.packatrack.feature.common.R
 import com.packatrack.feature.common.formatLocalDateTime
 import com.packatrack.feature.common.theme.successTextColor
 import com.packatrack.sync.EmailImportWorker
+import com.packatrack.sync.GmailAccess
 import com.packatrack.sync.GmailAuth
 import com.packatrack.sync.SyncWorker
 import kotlinx.coroutines.launch
@@ -205,6 +206,7 @@ private fun TrackingScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
     val prefs = viewModel.prefs
     var interval by remember { mutableIntStateOf(prefs.syncIntervalHours) }
     var wifiOnly by remember { mutableStateOf(prefs.wifiOnlySync) }
+    var autoArchive by remember { mutableStateOf(prefs.autoArchiveDelivered) }
 
     SettingsSubScreen(stringResource(R.string.tracking_refresh), onBack) {
         SettingsCard(Icons.Default.CloudSync, stringResource(R.string.tracking_refresh)) {
@@ -243,6 +245,16 @@ private fun TrackingScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hi
                     wifiOnly = it
                     prefs.wifiOnlySync = it
                     SyncWorker.schedule(context, interval, it)
+                },
+            )
+            CardDivider()
+            SwitchRow(
+                title = stringResource(R.string.auto_archive),
+                subtitle = stringResource(R.string.auto_archive_hint),
+                checked = autoArchive,
+                onCheckedChange = {
+                    autoArchive = it
+                    prefs.autoArchiveDelivered = it
                 },
             )
         }
@@ -550,6 +562,41 @@ private fun SmartImportScreen(onBack: () -> Unit, viewModel: SettingsViewModel =
     val prefs = viewModel.prefs
     var smartImportEnabled by remember { mutableStateOf(prefs.smartImportEnabled) }
     var smartImportAccount by remember { mutableStateOf(prefs.smartImportAccount) }
+    var needsAccess by remember { mutableStateOf(prefs.smartImportNeedsAccess) }
+    // The background import can discover the missing permission while this screen is open.
+    OnResume { needsAccess = prefs.smartImportNeedsAccess }
+    val scope = rememberCoroutineScope()
+    val checkFailedMessage = stringResource(R.string.smart_import_check_failed)
+
+    fun updateNeedsAccess(value: Boolean) {
+        needsAccess = value
+        prefs.smartImportNeedsAccess = value
+    }
+
+    val consentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result -> updateNeedsAccess(result.resultCode != Activity.RESULT_OK) }
+
+    /**
+     * Shows Google's permission request if it has one; the background import cannot.
+     * [onAccountMissing] runs when the account is no longer on the device.
+     */
+    fun requestAccess(account: String, onAccountMissing: () -> Unit = {}) {
+        scope.launch {
+            when (val access = GmailAuth.checkAccess(context, account)) {
+                GmailAccess.Granted -> updateNeedsAccess(false)
+                is GmailAccess.NeedsConsent -> {
+                    updateNeedsAccess(true)
+                    access.intent?.let(consentLauncher::launch)
+                }
+                GmailAccess.AccountMissing -> {
+                    updateNeedsAccess(true)
+                    onAccountMissing()
+                }
+                GmailAccess.Unavailable -> Toast.makeText(context, checkFailedMessage, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val accountPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -562,6 +609,7 @@ private fun SmartImportScreen(onBack: () -> Unit, viewModel: SettingsViewModel =
                 smartImportEnabled = true
                 prefs.smartImportEnabled = true
                 EmailImportWorker.schedule(context)
+                requestAccess(accountName)
             }
         }
     }
@@ -578,7 +626,10 @@ private fun SmartImportScreen(onBack: () -> Unit, viewModel: SettingsViewModel =
                     } else {
                         smartImportEnabled = enabled
                         prefs.smartImportEnabled = enabled
-                        if (enabled) EmailImportWorker.schedule(context)
+                        if (enabled) {
+                            EmailImportWorker.schedule(context)
+                            smartImportAccount?.let(::requestAccess)
+                        }
                     }
                 },
             )
@@ -594,6 +645,23 @@ private fun SmartImportScreen(onBack: () -> Unit, viewModel: SettingsViewModel =
                         ) { Text(stringResource(R.string.change_courier)) }
                     },
                 )
+                if (smartImportEnabled && needsAccess) {
+                    CardDivider()
+                    SettingsRow(
+                        title = stringResource(R.string.smart_import_access_title),
+                        subtitle = stringResource(R.string.smart_import_access_hint),
+                        subtitleColor = MaterialTheme.colorScheme.error,
+                        action = {
+                            TextButton(
+                                onClick = {
+                                    requestAccess(account) {
+                                        accountPickerLauncher.launch(GmailAuth.newChooseAccountIntent(context))
+                                    }
+                                },
+                            ) { Text(stringResource(R.string.fix)) }
+                        },
+                    )
+                }
             }
         }
     }
