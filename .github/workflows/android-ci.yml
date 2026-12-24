@@ -154,10 +154,12 @@ jobs:
           # Dump the JUnit XML inside this step, while the emulator and the results directory are
           # still alive: the per-test report is otherwise only a downloadable artifact, so a red
           # job says "there were failing tests" without naming any of them.
-          script: |
-            EXIT=0
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace || EXIT=$?
-            find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; || true
+          # The action runs every line in a shell of its own, so this has to stay one line (`>-`
+          # folds it): as separate lines EXIT was lost and the job passed even when Gradle failed.
+          script: >-
+            EXIT=0;
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace || EXIT=$?;
+            find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + || true;
             exit $EXIT
 
       # Belt and braces for the dump above: always show what was produced, and never let this step
