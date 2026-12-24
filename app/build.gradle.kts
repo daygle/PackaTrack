@@ -139,6 +139,8 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Hilt 2.61 brings a reader that rejects Kotlin 2.5 metadata; the matching one replaces it.
+    ksp(libs.kotlin.metadata.jvm)
 
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
@@ -154,4 +156,5 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.hilt.android.testing)
     kspAndroidTest(libs.hilt.compiler)
+    kspAndroidTest(libs.kotlin.metadata.jvm)
 }
