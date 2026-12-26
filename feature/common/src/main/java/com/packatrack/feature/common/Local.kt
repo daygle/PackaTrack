@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import com.packatrack.core.db.OrderItemEntity
 import com.packatrack.core.db.ShipmentEntity
 import com.packatrack.core.db.TrackingLegEntity
+import com.packatrack.core.model.RefreshSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,6 +82,17 @@ fun statusLabel(code: String?): String {
     statusLabelRes(code)?.let { return stringResource(it) }
     // An unrecognised carrier code: show it tidied up rather than inventing a translation.
     return code.orEmpty().trim().lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** One line on when a parcel was last checked, and how much of it answered. */
+@Composable
+fun refreshLabel(refresh: RefreshSummary, datePattern: String): String {
+    val time = formatLocalDateTime(refresh.checkedAt, datePattern)
+    return when {
+        refresh.failed == 0 -> stringResource(R.string.checked_at, time)
+        refresh.allFailed -> stringResource(R.string.refresh_failed_at, time)
+        else -> stringResource(R.string.refresh_partial_at, refresh.refreshed, refresh.total, time)
+    }
 }
 
 fun daysInTransit(startMs: Long?): Int {

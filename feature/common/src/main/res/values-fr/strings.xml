@@ -75,7 +75,8 @@
     <string name="last_updated_label">Dernière mise à jour : %1$s</string>
     <string name="never">Jamais</string>
     <string name="checked_at">Vérifié %1$s</string>
-    <string name="refresh_failed_at">Actualisation impossible · vérifié %1$s</string>
+    <string name="refresh_failed_at">Suivi enregistré affiché · dernier essai %1$s</string>
+    <string name="refresh_partial_at">%1$d sur %2$d actualisés · vérifié %3$s</string>
     <string name="add_courier_title">Ajouter un transporteur</string>
     <string name="add_courier_hint">Suivre ce même colis avec un autre numéro de transporteur.</string>
     <string name="duplicate_number_error">Ce numéro est déjà associé à ce colis.</string>

@@ -12,6 +12,9 @@ private const val STATUS_RECENCY_WINDOW_MS = 24L * 60 * 60 * 1000
 /**
  * Overall status across a parcel's legs, shown as the parcel's single status pill.
  *
+ * Only the legs still being checked count (see [legsToCheck]): the last status of a number that a
+ * combined parcel no longer asks about would otherwise stick to it.
+ *
  * Rules, in order:
  *  1. Any leg currently in an EXCEPTION state -> EXCEPTION.
  *  2. Legs whose newest scan falls within [STATUS_RECENCY_WINDOW_MS] of the parcel's newest
@@ -34,7 +37,9 @@ private const val STATUS_RECENCY_WINDOW_MS = 24L * 60 * 60 * 1000
 fun overallStatusCode(
     legs: List<TrackingLegEntity>,
     newestEventMsByLeg: Map<Long, Long?>? = null,
-): String? {
+): String? = statusOfChecked(legsToCheck(legs, newestEventMsByLeg), newestEventMsByLeg)
+
+private fun statusOfChecked(legs: List<TrackingLegEntity>, newestEventMsByLeg: Map<Long, Long?>?): String? {
     val codes = legs.associateBy({ it.id }) {
         it.lastStatusCode?.trim()?.uppercase()?.takeIf(String::isNotEmpty)
     }

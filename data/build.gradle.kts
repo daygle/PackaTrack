@@ -21,6 +21,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    testOptions {
+        unitTests {
+            // android.util.Log and friends throw under JVM unit tests; return defaults instead.
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 room {
@@ -46,4 +53,6 @@ dependencies {
     implementation(libs.google.http.client.gson)
 
     testImplementation(libs.junit)
+    // Real org.json for JVM unit tests (Android stubs return nothing under test).
+    testImplementation(libs.org.json)
 }

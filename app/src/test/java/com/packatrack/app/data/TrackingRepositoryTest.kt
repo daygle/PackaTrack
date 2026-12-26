@@ -234,6 +234,7 @@ class TrackingRepositoryTest {
     /** A leg that is due for a poll whose carrier answers with [snapshot]. */
     private fun answerPollWith(leg: TrackingLegEntity, snapshot: Snapshot) {
         mockkConstructor(HttpTrackingFetcher::class)
+        coEvery { anyConstructed<HttpTrackingFetcher>().prepareCainiao(any()) } returns Unit
         coEvery { anyConstructed<HttpTrackingFetcher>().fetch(any(), any()) } returns snapshot
         repository = TrackingRepository(context, prefs)
         // Active while polling; the shared-number pass after the poll is not under test.
@@ -261,6 +262,29 @@ class TrackingRepositoryTest {
         // Never written back under the parcel that was just deleted.
         coVerify { legs.update(match { it.id == 2L && it.shipmentId == 10L && it.aliasNumbers == "LP0000001" }) }
         coVerify(exactly = 0) { legs.update(match { it.shipmentId == 20L }) }
+    }
+
+    @Test
+    fun `only the Cainiao numbers that are due are asked about together`() = runTest {
+        val ubi = TrackingLegEntity(id = 1L, shipmentId = 10L, trackingNumber = "AP00000000000001", carrierId = "ubi_smart_parcel")
+        val parcelLegs = listOf(
+            ubi,
+            ubi.copy(id = 2L, shipmentId = 20L, trackingNumber = "AP00000000000002", carrierId = "cainiao"),
+            ubi.copy(id = 3L, shipmentId = 30L, trackingNumber = "AP00000000000003", lastAttemptAt = System.currentTimeMillis()),
+            // Combined into parcel 10, whose first number already speaks for it.
+            ubi.copy(id = 5L, trackingNumber = "AP00000000000005", lastSyncAt = 1L),
+            ubi.copy(id = 4L, trackingNumber = "6120000000001", carrierId = "imile"),
+        )
+        answerPollWith(ubi, Snapshot("", emptyList()))
+        coEvery { anyConstructed<HttpTrackingFetcher>().fetch(any(), any()) } returns null
+        coEvery { legs.allActiveLegs() } returnsMany listOf(parcelLegs, emptyList())
+
+        repository.refreshAll(force = true)
+
+        coVerify(exactly = 1) {
+            anyConstructed<HttpTrackingFetcher>().prepareCainiao(listOf("AP00000000000001", "AP00000000000002"))
+        }
+        coVerify(exactly = 3) { anyConstructed<HttpTrackingFetcher>().fetch(any(), any()) }
     }
 
     @Test

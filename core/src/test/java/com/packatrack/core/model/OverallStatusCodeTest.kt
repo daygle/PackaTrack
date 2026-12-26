@@ -94,7 +94,9 @@ class OverallStatusCodeTest {
     fun `exception always wins regardless of recency`() {
         val legs = listOf(
             leg(1, "DELIVERED", lastSyncAt = 1_000L),
-            leg(2, "EXCEPTION", lastSyncAt = 1L),
+            // Another courier's leg: a second Cainiao number would be one the parcel no longer
+            // checks (see ParentNumberTest).
+            leg(2, "EXCEPTION", lastSyncAt = 1L).copy(carrierId = "imile"),
         )
         val events = mapOf(1L to 100_000L, 2L to 1L)
 

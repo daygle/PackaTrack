@@ -110,6 +110,7 @@ import com.packatrack.feature.common.components.StatusPill
 import com.packatrack.feature.common.daysInTransit
 import com.packatrack.feature.common.formatLocalDateTime
 import com.packatrack.feature.common.ParcelNamer
+import com.packatrack.feature.common.refreshLabel
 import com.packatrack.feature.common.rememberParcelNamer
 import com.packatrack.data.DisplayPrefs
 import com.packatrack.data.HistorySortOrder
@@ -122,8 +123,10 @@ import com.packatrack.core.detect.CarrierDetector
 import com.packatrack.core.model.Carrier
 import com.packatrack.core.model.CarrierProgress
 import com.packatrack.core.model.RawResponse
+import com.packatrack.core.model.legsToCheck
 import com.packatrack.core.model.overallStatusCode
 import com.packatrack.core.model.rawResponseFor
+import com.packatrack.core.model.refreshSummary
 import com.packatrack.core.util.FingerprintUtil
 import com.packatrack.core.util.TimeUtil
 
@@ -548,6 +551,7 @@ private fun HeroSection(
     val shipment = entry?.shipment
     val legs = entry?.legs.orEmpty()
     val status = overallStatusCode(legs, newestEventMsByLeg)
+    val checkedLegs = remember(legs, newestEventMsByLeg) { legsToCheck(legs, newestEventMsByLeg) }
     // The hero stays pinned above the tabs, so on a short window (a phone in landscape, split
     // screen) its full padding left almost no room for the scans. Tighten it there.
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
@@ -613,22 +617,25 @@ private fun HeroSection(
             }
 
             // "Last updated" above only moves when a poll returned data, so a failing carrier would
-            // otherwise leave the parcel looking merely quiet. The attempt time says the app did
-            // check, and the error styling says it could not get anything.
-            val lastChecked = legs.mapNotNull { it.lastAttemptAt }.maxOrNull()
-            if ((lastChecked != null) && legs.any { it.lastError != null }) {
+            // otherwise leave the parcel looking merely quiet. A plain note rather than an error:
+            // carriers limit how often they answer, the saved scans are still good, and the next
+            // refresh asks again without the user having to do anything.
+            val refresh = refreshSummary(checkedLegs)
+            if (refresh != null && refresh.failed > 0) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.refresh_failed_at, formatLocalDateTime(lastChecked, displayPrefs.dateTimeFormat)),
+                    refreshLabel(refresh, displayPrefs.dateTimeFormat),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.outline,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
 
             // The carrier's own route when it reports one (Cainiao/UBI send China -> Australia ->
             // Delivered); the generic four-step bar otherwise.
-            val carrierProgress = remember(legs) {
-                legs.firstNotNullOfOrNull { leg ->
+            val carrierProgress = remember(legs, checkedLegs) {
+                // The legs still being checked first: another one's route stopped moving with it.
+                (checkedLegs + legs).firstNotNullOfOrNull { leg ->
                     CarrierProgress.fromStored(leg.progressStages, leg.progressRate, leg.progressStageIndex)
                         ?.takeIf { it.stages.isNotEmpty() }
                 }

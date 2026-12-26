@@ -226,6 +226,22 @@ class CainiaoParserTest {
         assertTrue(snap.events.first().description.startsWith("Arrived at sorting"))
     }
 
+    @Test fun batchResponseIsSplitByNumber() {
+        val entries = CainiaoParser.parseBatch(
+            """{"module":[
+                {"mailNo":"ap00000000000001","detailList":[{"time":1755680400000,"desc":"Accepted"}]},
+                {"mailNo":"AP00000000000002","mailNoSource":"EXTERNAL","detailList":[]}],"success":true}""",
+        )!!
+        assertEquals(setOf("AP00000000000001", "AP00000000000002"), entries.keys)
+        assertEquals("Accepted", entries.getValue("AP00000000000001").snapshot!!.events.single().description)
+        // Answered, but Cainiao has nothing on it.
+        assertEquals(null, entries.getValue("AP00000000000002").snapshot)
+        // One number's payload never shows another's.
+        assertTrue("AP00000000000002" !in entries.getValue("AP00000000000001").json)
+        assertEquals(null, CainiaoParser.parseBatch("<html>punish</html>"))
+        assertEquals(null, CainiaoParser.parseBatch(sectionsShape))
+    }
+
     @Test fun invalidJsonReturnsNull() {
         assertEquals(null, CainiaoParser.parse("{oops"))
     }

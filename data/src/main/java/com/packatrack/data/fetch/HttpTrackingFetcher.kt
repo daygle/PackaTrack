@@ -11,11 +11,17 @@ import com.packatrack.core.parse.CainiaoParser
 import com.packatrack.core.parse.ImileParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.UnknownHostException
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PublicKey
@@ -38,16 +44,39 @@ class HttpTrackingFetcher(
      * returned. A callback rather than fetcher state, so the fetcher itself stays stateless.
      */
     private val onRawResponse: (String, RawResponse) -> Unit = { _, _ -> },
+    /** Base client; a test passes one that answers without a network. */
+    httpClient: OkHttpClient = OkHttpClient(),
 ) {
 
-    private val client = OkHttpClient.Builder()
+    private val client = httpClient.newBuilder()
         .callTimeout(15, TimeUnit.SECONDS)
         // Never let OkHttp auto-follow redirects: it would forward request headers
         // (including the AusPost AUTH-KEY, which OkHttp does not strip) to whatever
         // host the redirect points at. get() follows same-host HTTPS hops itself.
         .followRedirects(false)
         .followSslRedirects(false)
+        // First, so a repeat runs the rest of the client again.
+        .apply { interceptors().add(0, Interceptor(::retryTransientFailure)) }
         .build()
+
+    /**
+     * Repeats a request once when it was dropped or the carrier answered "try again", so a blip on
+     * a mobile connection is not reported as a failed refresh. Offline and timed-out requests are
+     * not repeated: they would only fail again, slowly. Both tries share the call timeout.
+     */
+    private fun retryTransientFailure(chain: Interceptor.Chain): Response {
+        val first = try {
+            chain.proceed(chain.request())
+        } catch (e: IOException) {
+            if (e is InterruptedIOException || e is UnknownHostException || chain.call().isCanceled()) throw e
+            null
+        }
+        if (first != null && first.code !in TRANSIENT_CODES) return first
+        Log.w(TAG, "Retrying ${chain.request().url.host} once (${first?.code ?: "connection dropped"})")
+        first?.close()
+        Thread.sleep(RETRY_DELAY_MS)
+        return chain.proceed(chain.request())
+    }
 
     /** Fetches a tracking snapshot for one number from its carrier; null when there is none. */
     suspend fun fetch(carrier: Carrier, trackingNumber: String): Snapshot? = withContext(Dispatchers.IO) {
@@ -74,11 +103,10 @@ class HttpTrackingFetcher(
     }
 
     private fun get(
-        owner: String,
         url: HttpUrl,
         headers: Map<String, String>,
         redirectsLeft: Int = MAX_REDIRECTS,
-        sink: (RawResponse) -> Unit = { onRawResponse(owner, it) },
+        sink: (RawResponse) -> Unit,
     ): String? {
         // Every exit records what happened, so a failed request is as visible to the user as a
         // successful one - "no data" on screen is exactly when the payload matters most.
@@ -104,7 +132,7 @@ class HttpTrackingFetcher(
                     return@use if (target != null && redirectsLeft > 0 &&
                         target.isHttps && target.host == resp.request.url.host
                     ) {
-                        get(owner, target, headers, redirectsLeft - 1, sink)
+                        get(target, headers, redirectsLeft - 1, sink)
                     } else {
                         Log.w(TAG, "Not following redirect ${resp.code} from ${url.host} to ${target?.host ?: "?"}")
                         record(null, "Redirect ${resp.code} from ${url.host} not followed")
@@ -137,71 +165,106 @@ class HttpTrackingFetcher(
         }
     }
 
-    /** One Cainiao lookup, shared by the UBI and Cainiao legs of the same number. */
+    /** What Cainiao answered for one number, shared by the UBI and Cainiao legs of that number. */
     private class CainiaoResult(val capturedAt: Long, val response: RawResponse?, val snapshot: Snapshot?)
 
     private val recentCainiao = ConcurrentHashMap<String, CainiaoResult>()
 
+    /** The bot check met during the current refresh, or null while Cainiao is answering. */
+    @Volatile
+    private var cainiaoBlock: RawResponse? = null
+
     /**
-     * UBI Smart Parcel and Cainiao are served by the same endpoint, and an AP number is tracked on
-     * both, so one refresh used to ask Cainiao the same question twice in a row. Doubling the
-     * request rate is what trips Cainiao's bot check, which then hides every scan and every
-     * hand-off number (the "Latest Tracking Number") until it lifts. A lookup made moments ago for
-     * the same number is reused instead, and its outcome recorded for this leg too.
+     * Starts a refresh by asking Cainiao about all of its numbers together; [fetch] then answers
+     * from the result. A consolidated parcel alone can carry seven or more Cainiao numbers, and one
+     * request for each in quick succession is what trips Cainiao's bot check, which then fails the
+     * rest of them. Must be called before every round of [fetch] calls, as it also expires what the
+     * previous round learned.
      */
-    private fun fetchCainiao(owner: String, number: String): Snapshot? {
-        val key = number.trim().uppercase()
+    suspend fun prepareCainiao(trackingNumbers: Collection<String>) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         recentCainiao.entries.removeIf { now - it.value.capturedAt > CAINIAO_REUSE_MS }
+        cainiaoBlock = null
+        val pending = trackingNumbers.map(::cainiaoKey).distinct().filterNot(recentCainiao::containsKey)
+        // A single number gains nothing from a batch; fetch() asks about it directly.
+        if (pending.size < 2) return@withContext
+        for (batch in pending.chunked(CAINIAO_BATCH_SIZE)) {
+            ensureActive()
+            if (cainiaoBlock != null) break
+            fetchCainiaoBatch(batch)
+        }
+    }
+
+    private fun cainiaoKey(number: String) = number.trim().uppercase()
+
+    private fun fetchCainiaoBatch(numbers: List<String>) {
+        var last: RawResponse? = null
+        val entries = requestCainiao(numbers) { last = it }?.let(CainiaoParser::parseBatch)
+        val now = System.currentTimeMillis()
+        for (number in numbers) {
+            recentCainiao[number] = if (entries == null) {
+                CainiaoResult(now, last, null)
+            } else {
+                // Not answered under its own number: left out, so fetch() asks about it alone.
+                val entry = entries[number] ?: continue
+                CainiaoResult(now, RawResponse(stored(entry.json), now), entry.snapshot)
+            }
+        }
+    }
+
+    /**
+     * UBI Smart Parcel and Cainiao are served by the same endpoint, and an AP number is tracked on
+     * both, so whatever this refresh already learned about the number (see [prepareCainiao]) is
+     * reused, and its outcome recorded for this leg too.
+     */
+    private fun fetchCainiao(owner: String, number: String): Snapshot? {
+        val key = cainiaoKey(number)
+        val now = System.currentTimeMillis()
         recentCainiao[key]?.let { cached ->
             // Stamped with this leg's attempt: a failure older than the attempt is read as "no
             // request was made", which would leave this leg without its error or its backoff.
             cached.response?.let { onRawResponse(owner, it.copy(capturedAt = now)) }
             return cached.snapshot
         }
+        // Asking again during a bot check only prolongs it.
+        cainiaoBlock?.let { block ->
+            onRawResponse(owner, block.copy(capturedAt = now))
+            return null
+        }
         var last: RawResponse? = null
-        val snapshot = fetchCainiaoUncached(owner, number) { last = it }
+        val snapshot = requestCainiao(listOf(number)) {
+            last = it
+            onRawResponse(owner, it)
+        }?.let(CainiaoParser::parse)
         recentCainiao[key] = CainiaoResult(now, last, snapshot)
         return snapshot
     }
 
-    private fun fetchCainiaoUncached(owner: String, number: String, captured: (RawResponse) -> Unit): Snapshot? {
-        // Wraps the owner's recorder so the shared result knows what this lookup returned.
-        val record = { response: RawResponse ->
-            captured(response)
-            onRawResponse(owner, response)
+    /** Asks Cainiao about [numbers] in one request; null when it failed or met a bot check. */
+    private fun requestCainiao(numbers: List<String>, sink: (RawResponse) -> Unit): String? {
+        val list = numbers.joinToString(",")
+        val url = CAINIAO_DETAIL.toHttpUrl().newBuilder()
+            .addQueryParameter("mailNos", list)
+            .addQueryParameter("lang", "en")
+            .build()
+        val referer = CAINIAO_PAGE.toHttpUrl().newBuilder()
+            .addQueryParameter("mailNoList", list)
+            .build()
+        val body = get(url, mapOf("Referer" to referer.toString(), "Accept" to "application/json"), sink = sink)
+            ?: return null
+        debug { "Cainiao response: ${body.take(500)}" }
+        // Only a body without tracking data counts as a bot check: real scans can legitimately say
+        // things like "address verify" and must not be discarded.
+        if (CainiaoParser.isBotCheck(body) &&
+            CainiaoParser.parseBatch(body) == null && CainiaoParser.parse(body) == null
+        ) {
+            Log.w(TAG, "Cainiao returned a bot-check (captcha) page")
+            val block = RawResponse(stored(body), System.currentTimeMillis(), CAINIAO_BOT_CHECK)
+            cainiaoBlock = block
+            sink(block)
+            return null
         }
-        // The standard JSON endpoint first, then the newer one that takes otherMailNoList.
-        val attempts = listOf(
-            listOf("mailNos" to number),
-            listOf("mailNoList" to number, "otherMailNoList" to ""),
-        )
-        for (params in attempts) {
-            val url = CAINIAO_DETAIL.toHttpUrl().newBuilder()
-                .apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }
-                .addQueryParameter("lang", "en")
-                .build()
-            val referer = CAINIAO_PAGE.toHttpUrl().newBuilder()
-                .apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }
-                .build()
-            val body = get(owner, url, mapOf("Referer" to referer.toString(), "Accept" to "application/json"), sink = record)
-                ?: continue
-            debug { "Cainiao response: ${body.take(500)}" }
-            CainiaoParser.parse(body)?.let { snap ->
-                debug { "Parsed ${snap.events.size} events from Cainiao" }
-                return snap
-            }
-            // Only an unparseable body counts as a bot check: real scans can legitimately say
-            // things like "address verify" and must not be discarded. Asking the second endpoint
-            // on the same host would only prolong the block, so stop here.
-            if (CainiaoParser.isBotCheck(body)) {
-                Log.w(TAG, "Cainiao returned a bot-check (captcha) page")
-                record(RawResponse(stored(body), System.currentTimeMillis(), CAINIAO_BOT_CHECK))
-                return null
-            }
-        }
-        Log.w(TAG, "All Cainiao endpoints failed")
-        return null
+        return body
     }
 
     private fun fetchAusPost(owner: String, number: String): Snapshot? {
@@ -213,7 +276,8 @@ class HttpTrackingFetcher(
         val url = "https://digitalapi.auspost.com.au/v2/postage/track/events".toHttpUrl().newBuilder()
             .addQueryParameter("q", number)
             .build()
-        val body = get(owner, url, mapOf("AUTH-KEY" to key, "Accept" to "application/json")) ?: return null
+        val body = get(url, mapOf("AUTH-KEY" to key, "Accept" to "application/json")) { onRawResponse(owner, it) }
+            ?: return null
         return AusPostParser.parse(body, number)
     }
 
@@ -233,7 +297,7 @@ class HttpTrackingFetcher(
             .addQueryParameter("waybillNo", number)
             .addQueryParameter("code", imileQueryCode(number))
             .build()
-        val body = get(owner, url, headers) ?: return null
+        val body = get(url, headers) { onRawResponse(owner, it) } ?: return null
         debug { "iMile response: ${body.take(500)}" }
         return ImileParser.parse(body, number)
     }
@@ -285,7 +349,7 @@ class HttpTrackingFetcher(
                 .addQueryParameter("ShipmentNumber", number).build(),
         )
         for (url in candidates) {
-            val body = get(owner, url, mapOf("Accept" to "application/json")) ?: continue
+            val body = get(url, mapOf("Accept" to "application/json")) { onRawResponse(owner, it) } ?: continue
             val snap = AramexParser.parse(body, number)
             if (snap != null) return snap
         }
@@ -310,9 +374,19 @@ class HttpTrackingFetcher(
         /** How long one Cainiao lookup answers for every leg of the same number. */
         const val CAINIAO_REUSE_MS = 60_000L
 
+        /**
+         * Numbers asked about in one Cainiao request. The endpoint answered 41 when this was
+         * written; staying well below keeps the response far under [MAX_BODY_BYTES].
+         */
+        const val CAINIAO_BATCH_SIZE = 20
+
+        /** Gateway errors that usually clear at once. */
+        val TRANSIENT_CODES = setOf(502, 503, 504)
+        const val RETRY_DELAY_MS = 1_000L
+
         const val CAINIAO_BOT_CHECK =
-            "Cainiao answered with a bot check (captcha page) instead of tracking data. " +
-                "Nothing was updated; the next refresh will try again."
+            "Cainiao is limiting requests right now: it sent a captcha page instead of tracking data. " +
+                "Your saved tracking is unchanged, and a later refresh will ask again."
 
         /**
          * Response bodies can carry delivery details, so they are only logged when debug

@@ -22,6 +22,7 @@ import com.packatrack.core.model.TrackingEvent
 import com.packatrack.core.model.aliasesWithoutLiveNumbers
 import com.packatrack.core.model.findDuplicateLegs
 import com.packatrack.core.model.findSharedNumberMerges
+import com.packatrack.core.model.legsToCheck
 import com.packatrack.core.model.overallStatusCode
 import com.packatrack.core.model.rawResponseKey
 import com.packatrack.core.model.scanFingerprint
@@ -99,6 +100,9 @@ class TrackingRepository @Inject constructor(
                 .distinctBy { it.shipmentId }
                 .associateBy { it.shipmentId }
         }
+
+    private suspend fun newestEventMsByLeg(): Map<Long, Long> =
+        events.latestEventMsByLeg().mapNotNull { row -> row.latestMs?.let { row.legId to it } }.toMap()
 
     /** Newest timestamped scan per leg (legId -> max event ms), used for status recency votes. */
     fun observeLatestEventMsByLeg(): Flow<Map<Long, Long>> =
@@ -483,14 +487,23 @@ class TrackingRepository @Inject constructor(
         val consolidations = mutableListOf<Consolidation>()
         val now = System.currentTimeMillis()
 
-        for (leg in toPoll.sortedBy { it.lastSyncAt ?: 0L }) {
-            // Safeguard against flooding carriers: background sync waits ten minutes and a manual
-            // refresh a minute, so button spamming cannot become extra requests. The wait counts
-            // from the last attempt, not the last success, and grows while a carrier keeps
-            // failing (see RetryPolicy) - a leg that fails forever is not retried every minute.
+        // A combined parcel is followed by its parent number, not by every number it was made of.
+        val newestScans = newestEventMsByLeg()
+        val worthChecking = toPoll.groupBy { it.shipmentId }.values.flatMap { legsToCheck(it, newestScans) }
+        // Safeguard against flooding carriers: background sync waits ten minutes and a manual
+        // refresh a minute, so button spamming cannot become extra requests. The wait counts
+        // from the last attempt, not the last success, and grows while a carrier keeps
+        // failing (see RetryPolicy) - a leg that fails forever is not retried every minute.
+        val due = worthChecking.sortedBy { it.lastSyncAt ?: 0L }.filter { leg ->
             val lastCheck = maxOf(leg.lastSyncAt ?: 0L, leg.lastAttemptAt ?: 0L)
-            if (now - lastCheck < RetryPolicy.delayMs(leg.consecutiveFailures ?: 0, manual = force)) continue
+            now - lastCheck >= RetryPolicy.delayMs(leg.consecutiveFailures ?: 0, manual = force)
+        }
+        httpFetcher.prepareCainiao(
+            due.filter { it.carrier() == Carrier.CAINIAO || it.carrier() == Carrier.UBI_SMART_PARCEL }
+                .map { it.trackingNumber },
+        )
 
+        for (leg in due) {
             val result = refreshLeg(leg) ?: continue
             notable += result.changes
             consolidations += result.consolidations
@@ -522,9 +535,7 @@ class TrackingRepository @Inject constructor(
      */
     private suspend fun autoArchiveDeliveredParcels(shipmentIds: List<Long>) {
         if (shipmentIds.isEmpty()) return
-        val newestEventMsByLeg = events.latestEventMsByLeg()
-            .mapNotNull { row -> row.latestMs?.let { row.legId to it } }
-            .toMap()
+        val newestEventMsByLeg = newestEventMsByLeg()
         for (shipmentId in shipmentIds) {
             val shipmentLegs = legs.legsForShipment(shipmentId)
             if (shipmentLegs.isEmpty()) continue
@@ -706,7 +717,7 @@ class TrackingRepository @Inject constructor(
 
     /** @return null on fetch failure, otherwise this leg's poll result. */
     private suspend fun refreshLeg(leg: TrackingLegEntity): LegPoll? {
-        val carrier = Carrier.fromId(leg.carrierId) ?: Carrier.CAINIAO
+        val carrier = leg.carrier()
         val attemptStartedAt = System.currentTimeMillis()
         val snapshot = httpFetcher.fetch(carrier, leg.trackingNumber)
         if (snapshot == null) {
@@ -909,7 +920,7 @@ class TrackingRepository @Inject constructor(
                 lastSyncAt = now,
                 lastAttemptAt = now,
                 // A poll that returned data clears the failure streak, so the normal cadence
-                // resumes and the parcel stops showing "couldn't refresh".
+                // resumes and the parcel stops showing its saved-tracking note.
                 lastError = null,
                 consecutiveFailures = 0,
                 lastStatusCode = latest?.statusCode ?: mutable.lastStatusCode,
@@ -1031,6 +1042,9 @@ class TrackingRepository @Inject constructor(
 
     private fun EventEntity.toTrackingEvent() =
         TrackingEvent(trackingNumber, timeMs, description, location, statusCode)
+
+    /** The courier this leg is polled from; one an older or newer version stored falls back to Cainiao. */
+    private fun TrackingLegEntity.carrier(): Carrier = Carrier.fromId(carrierId) ?: Carrier.CAINIAO
 
     private fun TrackingLegEntity.toNumberedLeg() = NumberedLeg(
         legId = id,
