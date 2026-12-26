@@ -74,6 +74,19 @@ class HttpTrackingFetcherTest {
         assertEquals(listOf("$kept,$renumbered", renumbered), asked)
     }
 
+    @Test fun `a batch answered in the older shape falls back to one request per number`() = runBlocking {
+        val numbers = numbers(2)
+        val fetcher = fetcher { mailNos ->
+            val first = mailNos.substringBefore(",")
+            200 to """{"data":{"$first":{"sections":[{"detailList":[{"time":"2026-08-20 09:00","desc":"Accepted"}]}]}}}"""
+        }
+
+        fetcher.prepareCainiao(numbers)
+
+        numbers.forEach { assertEquals(it, fetcher.fetch(Carrier.CAINIAO, it)!!.trackingNumber) }
+        assertEquals(listOf(numbers.joinToString(",")) + numbers, asked)
+    }
+
     @Test fun `a bot check stops every further Cainiao request of the refresh`() = runBlocking {
         var blocked = true
         val fetcher = fetcher {

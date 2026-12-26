@@ -199,7 +199,11 @@ class HttpTrackingFetcher(
 
     private fun fetchCainiaoBatch(numbers: List<String>) {
         var last: RawResponse? = null
-        val entries = requestCainiao(numbers) { last = it }?.let(CainiaoParser::parseBatch)
+        val body = requestCainiao(numbers) { last = it }
+        val entries = body?.let(CainiaoParser::parseBatch)
+        // Tracking data in one of the older shapes, which cannot be split by number: nothing is
+        // stored, so fetch() asks about each number alone.
+        if (body != null && entries == null && CainiaoParser.parse(body) != null) return
         val now = System.currentTimeMillis()
         for (number in numbers) {
             recentCainiao[number] = if (entries == null) {
