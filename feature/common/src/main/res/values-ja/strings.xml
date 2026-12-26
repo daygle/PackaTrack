@@ -71,7 +71,8 @@
     <string name="last_updated_label">最終更新: %1$s</string>
     <string name="never">未更新</string>
     <string name="checked_at">%1$s に確認</string>
-    <string name="refresh_failed_at">更新できませんでした · %1$s に確認</string>
+    <string name="refresh_failed_at">保存済みの追跡情報を表示中 · 最終試行 %1$s</string>
+    <string name="refresh_partial_at">%2$d件中%1$d件を更新 · %3$s に確認</string>
     <string name="add_courier_title">配送業者を追加</string>
     <string name="add_courier_hint">別の配送業者で同じ荷物を追跡します。</string>
     <string name="duplicate_number_error">この番号は既にこの荷物に紐付いています。</string>

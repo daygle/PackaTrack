@@ -94,6 +94,7 @@ import com.packatrack.feature.common.components.StatusPill
 import com.packatrack.feature.common.daysInTransit
 import com.packatrack.feature.common.formatLocalDateTime
 import com.packatrack.feature.common.newestLeg
+import com.packatrack.feature.common.refreshLabel
 import com.packatrack.feature.common.rememberParcelNamer
 import com.packatrack.data.DisplayPrefs
 import com.packatrack.feature.common.theme.readableOnSurface
@@ -101,7 +102,9 @@ import com.packatrack.feature.common.theme.MonoNumber
 import com.packatrack.feature.common.theme.daysInTransitColor
 import com.packatrack.core.detect.CarrierDetector
 import com.packatrack.core.model.Carrier
+import com.packatrack.core.model.legsToCheck
 import com.packatrack.core.model.overallStatusCode
+import com.packatrack.core.model.refreshSummary
 import com.packatrack.core.util.FingerprintUtil
 import com.packatrack.core.util.TimeUtil
 
@@ -842,19 +845,15 @@ private fun ParcelCard(
             // Freshness: when this parcel's couriers were last asked, and whether that ask worked.
             // Without it a parcel whose carrier is failing looks exactly like one that simply has
             // not moved.
-            val lastCheck = legs.mapNotNull { it.lastAttemptAt ?: it.lastSyncAt }.maxOrNull()
-            if (lastCheck != null) {
-                val failed = legs.any { it.lastError != null }
-                val tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+            val refresh = refreshSummary(legsToCheck(legs, newestEventMsByLeg))
+            if (refresh != null) {
+                val tint = MaterialTheme.colorScheme.outline
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.CloudSync, null, modifier = Modifier.size(14.dp), tint = tint)
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        stringResource(
-                            if (failed) R.string.refresh_failed_at else R.string.checked_at,
-                            formatLocalDateTime(lastCheck, displayPrefs.dateTimeFormat),
-                        ),
+                        refreshLabel(refresh, displayPrefs.dateTimeFormat),
                         style = MaterialTheme.typography.labelSmall,
                         color = tint,
                     )

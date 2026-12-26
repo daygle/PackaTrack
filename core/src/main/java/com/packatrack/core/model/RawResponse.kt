@@ -7,7 +7,8 @@ package com.packatrack.core.model
  * the timeline. It is diagnostic data for the current session and is never persisted.
  */
 data class RawResponse(
-    /** Response body as received, possibly truncated; null when the request produced none. */
+    /** Response body as received, possibly truncated and, when one request asked about several
+     * numbers, cut down to this one; null when the request produced none. */
     val body: String?,
     /** Wall-clock time of the capture. */
     val capturedAt: Long,

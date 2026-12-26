@@ -71,7 +71,8 @@
     <string name="last_updated_label">最后更新: %1$s</string>
     <string name="never">从未</string>
     <string name="checked_at">已于 %1$s 检查</string>
-    <string name="refresh_failed_at">刷新失败 · 已于 %1$s 检查</string>
+    <string name="refresh_failed_at">显示已保存的物流信息 · 上次尝试 %1$s</string>
+    <string name="refresh_partial_at">已刷新 %1$d/%2$d · 已于 %3$s 检查</string>
     <string name="add_courier_title">添加快递公司</string>
     <string name="add_courier_hint">使用其他号码追踪同一个包裹。</string>
     <string name="duplicate_number_error">该号码已关联到此包裹。</string>

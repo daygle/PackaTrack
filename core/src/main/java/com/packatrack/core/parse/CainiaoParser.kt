@@ -6,6 +6,7 @@ import com.packatrack.core.model.JourneyStage
 import com.packatrack.core.model.Snapshot
 import com.packatrack.core.model.TrackingEvent
 import com.packatrack.core.util.TimeUtil
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -57,6 +58,38 @@ object CainiaoParser {
         val number = names.getString(0)
         val pkg = data.optJSONObject(number) ?: return null
         return extract(number, pkg)
+    }
+
+    /**
+     * One number's share of a response that answers for several.
+     *
+     * @property snapshot null when Cainiao answered but has nothing on this number.
+     * @property json the response cut down to this number, so its troubleshooting view does not show
+     *           the other parcels asked about in the same request.
+     */
+    class BatchEntry(val snapshot: Snapshot?, val json: String)
+
+    /**
+     * Splits a shape C response into its numbers, keyed by the uppercase `mailNo`. A number Cainiao
+     * answered under a different `mailNo` is simply missing: which of the requested numbers it
+     * belongs to cannot be told here, so the caller has to ask about that one on its own.
+     *
+     * @return null when [json] is not such a response at all.
+     */
+    fun parseBatch(json: String): Map<String, BatchEntry>? {
+        val modules = JsonUtil.objOrNull(json)?.optJSONArray("module") ?: return null
+        val entries = LinkedHashMap<String, BatchEntry>()
+        for (i in 0 until modules.length()) {
+            val pkg = modules.optJSONObject(i) ?: continue
+            val number = JsonUtil.stringOr(pkg, "mailNo") ?: continue
+            val key = number.trim().uppercase()
+            if (entries[key]?.snapshot != null) continue
+            entries[key] = BatchEntry(
+                snapshot = extract(number, pkg),
+                json = JSONObject().put("module", JSONArray().put(pkg)).toString(),
+            )
+        }
+        return entries
     }
 
     /** Builds a [Snapshot] from a single package object, whichever response shape it came from. */

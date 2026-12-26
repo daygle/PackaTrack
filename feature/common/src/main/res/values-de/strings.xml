@@ -73,7 +73,8 @@
     <string name="last_updated_label">Zuletzt aktualisiert: %1$s</string>
     <string name="never">Nie</string>
     <string name="checked_at">Geprüft %1$s</string>
-    <string name="refresh_failed_at">Aktualisierung fehlgeschlagen · geprüft %1$s</string>
+    <string name="refresh_failed_at">Gespeicherte Sendungsdaten · zuletzt versucht %1$s</string>
+    <string name="refresh_partial_at">%1$d von %2$d aktualisiert · geprüft %3$s</string>
     <string name="add_courier_title">Spedition hinzufügen</string>
     <string name="add_courier_hint">Dieses Paket mit einer anderen Sendungsnummer verfolgen.</string>
     <string name="duplicate_number_error">Diese Nummer ist bereits mit diesem Paket verknüpft.</string>

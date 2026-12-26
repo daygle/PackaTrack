@@ -75,7 +75,8 @@
     <string name="last_updated_label">Última atualização: %1$s</string>
     <string name="never">Nunca</string>
     <string name="checked_at">Verificado %1$s</string>
-    <string name="refresh_failed_at">Não foi possível atualizar · verificado %1$s</string>
+    <string name="refresh_failed_at">Mostrando o rastreamento salvo · última tentativa %1$s</string>
+    <string name="refresh_partial_at">Atualizados %1$d de %2$d · verificado %3$s</string>
     <string name="add_courier_title">Adicionar transportadora</string>
     <string name="add_courier_hint">Rastrear este mesmo pacote com outro número.</string>
     <string name="duplicate_number_error">Este número já está vinculado a este pacote.</string>
