@@ -20,8 +20,8 @@ If you believe you have found a security vulnerability, please report it through
 ### Our Commitment
 
 If you report a vulnerability, we will:
-- Acknowledge receipt of your report within 48 hours.
-- Provide an estimated timeline for a fix.
+- Acknowledge your report when we can. This is a small project, so there is no guaranteed response time.
+- Provide an estimated timeline for a fix once we have assessed it.
 - Notify you once the vulnerability has been resolved.
 
 ## Security Architecture
