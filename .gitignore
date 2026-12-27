@@ -34,3 +34,16 @@ keystore.properties
 # Build outputs
 *.apk
 *.aab
+
+# Secrets and signing keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Editor, system and log files
+.vscode/
+*.swp
+*.log
