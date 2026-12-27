@@ -34,3 +34,23 @@ keystore.properties
 # Build outputs
 *.apk
 *.aab
+
+# Secrets and signing keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+id_rsa
+id_dsa
+id_ecdsa
+id_ecdsa_sk
+id_ed25519
+id_ed25519_sk
+.ssh/
+
+# Editor, system and log files
+.vscode/
+*.swp
+*.log
