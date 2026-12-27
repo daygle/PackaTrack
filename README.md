@@ -112,7 +112,8 @@ We value your privacy. PackaTrack does not use any intermediate servers to store
 App Lock is a UI gate, not encryption. While it is on, PackaTrack asks for a biometric or your
 device PIN, pattern or password before showing your parcels, sets `FLAG_SECURE` so screenshots
 and the app-switcher thumbnail are blanked, and hides parcel details from notifications while
-the device is locked.
+the device is locked. On Android 11 and newer, each unlock is also confirmed by the Android Keystore,
+so the app does not just trust that the prompt succeeded.
 
 It deliberately fails open: if a device has no biometrics and no screen lock at all, the app
 opens instead of trapping you outside your own tracking history. It also does not encrypt the
