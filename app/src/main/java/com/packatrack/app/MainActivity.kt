@@ -52,6 +52,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.packatrack.data.PrefsStore
 import com.packatrack.data.security.AppLockAuthenticators
+import com.packatrack.data.security.AppLockKey
 import com.packatrack.feature.common.R
 import com.packatrack.feature.detail.DetailScreen
 import com.packatrack.notify.Notifier
@@ -245,6 +246,7 @@ class MainActivity : FragmentActivity() {
             authenticateWithDeviceCredential()
             return
         }
+        val cipher = AppLockKey.begin()
         val executor = ContextCompat.getMainExecutor(this)
         val biometricPrompt = BiometricPrompt(this, executor,
             object : BiometricPrompt.AuthenticationCallback() {
@@ -257,7 +259,10 @@ class MainActivity : FragmentActivity() {
 
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
-                    lockState.authenticated = true
+                    // If the Keystore disagrees, the lock screen stays up with its Unlock button.
+                    if (AppLockKey.isConfirmed(cipher, result.cryptoObject?.cipher)) {
+                        lockState.authenticated = true
+                    }
                 }
             })
 
@@ -269,7 +274,11 @@ class MainActivity : FragmentActivity() {
             .setAllowedAuthenticators(allowedAuthenticators)
             .build()
 
-        biometricPrompt.authenticate(promptInfo)
+        if (cipher != null) {
+            biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+        } else {
+            biometricPrompt.authenticate(promptInfo)
+        }
     }
 
     /**
