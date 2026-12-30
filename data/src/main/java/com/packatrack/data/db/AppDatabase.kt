@@ -30,7 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun changeDao(): ChangeDao
 
     companion object {
-        private const val DB_NAME = "packatrack.db"
+        internal const val DB_NAME = "packatrack.db"
 
         @Volatile private var instance: AppDatabase? = null
 
@@ -62,10 +62,13 @@ abstract class AppDatabase : RoomDatabase() {
                     // The database file is encrypted at rest with SQLCipher. The key is random,
                     // generated once and wrapped by the Android Keystore (see DatabaseKey).
                     System.loadLibrary("sqlcipher")
-                    val key = DatabaseKey.getOrCreate(appContext) {
-                        // Encrypted under a key that no longer exists: unreadable, so start over.
-                        appContext.deleteDatabase(DB_NAME)
-                    }
+                    // The already derived key when there is one, as deriving it is what makes
+                    // opening slow; otherwise the passphrase, which always works.
+                    val key = DatabaseKey.rawKeyPassword(appContext, appContext.getDatabasePath(DB_NAME))
+                        ?: DatabaseKey.getOrCreate(appContext) {
+                            // Encrypted under a key that no longer exists: unreadable, so start over.
+                            appContext.deleteDatabase(DB_NAME)
+                        }
                     val factory = SupportOpenHelperFactory(key)
                     Room.databaseBuilder(appContext, AppDatabase::class.java, DB_NAME)
                         .openHelperFactory(factory)
@@ -89,9 +92,11 @@ abstract class AppDatabase : RoomDatabase() {
 /**
  * Opens the encrypted database (SQLCipher load, Keystore key unwrap, key derivation) ahead of first
  * use. Building the Room object alone opens nothing: SQLCipher's deliberately slow key derivation
- * would then only start with the first screen's queries.
+ * would then only start with the first screen's queries. Afterwards the derived key is remembered,
+ * so that later launches skip the derivation.
  * Blocking - call it off the main thread.
  */
 fun warmUpDatabase(context: Context) {
     AppDatabase.get(context).openHelper.writableDatabase
+    DatabaseKey.rememberRawKey(context, context.getDatabasePath(AppDatabase.DB_NAME))
 }
