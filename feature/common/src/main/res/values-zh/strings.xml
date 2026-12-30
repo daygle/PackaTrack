@@ -14,6 +14,7 @@
     <string name="add_parcel">添加包裹</string>
     <string name="new_activity">新的追踪活动</string>
     <string name="no_results">无结果</string>
+    <string name="loading_parcels">正在加载包裹…</string>
     <string name="no_parcels">无追踪包裹</string>
     <string name="search_empty_hint">请尝试搜索其他内容。</string>
     <string name="no_parcels_hint">添加追踪号码，开始在一个地方监控您的所有包裹。</string>

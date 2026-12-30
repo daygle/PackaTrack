@@ -12,9 +12,12 @@ import com.packatrack.notify.Notifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,18 +31,20 @@ class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    // Created once: a fresh Flow per recomposition would restart every database query.
-    val activeShipments = repository.observeActive()
-    val archivedShipments = repository.observeArchived()
-    val latestChangeTimes = repository.observeLatestChangeTimes()
-    val firstEventTimes = repository.observeFirstEventTimes()
-    val latestEvents = repository.observeLatestEvents()
+    // Null until the database first answers. Opening it takes a moment on a cold start, and the
+    // screen has to tell "still loading" apart from "no parcels". Held here rather than in the
+    // screen, so coming back from a parcel shows the list at once instead of loading it again.
+    val activeShipments = repository.observeActive().stateInOrNull()
+    val archivedShipments = repository.observeArchived().stateInOrNull()
+    val latestChangeTimes = repository.observeLatestChangeTimes().stateInOrNull()
+    val firstEventTimes = repository.observeFirstEventTimes().stateInOrNull()
+    val latestEvents = repository.observeLatestEvents().stateInOrNull()
 
     /**
      * Newest timestamped scan per courier leg: drives the overall-status recency vote so a
      * stale DELIVERED leg cannot outrank a leg that is still moving.
      */
-    val newestEventMsByLeg = repository.observeLatestEventMsByLeg()
+    val newestEventMsByLeg = repository.observeLatestEventMsByLeg().stateInOrNull()
 
     /** Date pattern and transit thresholds; follows changes made in Settings. */
     val displayPrefs = prefs.observeDisplayPrefs()
@@ -84,6 +89,10 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
+
+    /** The latest value, or null before the first one; paused shortly after the screen goes away. */
+    private fun <T : Any> Flow<T>.stateInOrNull(): StateFlow<T?> =
+        stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Manual refresh: a no-op while one is already running. */
     private fun runSync(block: suspend () -> List<ChangeEntity>) {

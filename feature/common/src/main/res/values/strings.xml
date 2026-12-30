@@ -15,6 +15,7 @@
     <string name="add_parcel">Add Parcel</string>
     <string name="new_activity">New tracking activity</string>
     <string name="no_results">No Results</string>
+    <string name="loading_parcels">Loading parcels…</string>
     <string name="no_parcels">No Parcels Tracking</string>
     <string name="search_empty_hint">Try searching for something else.</string>
     <string name="no_parcels_hint">Add a tracking number to start monitoring your shipments in one place.</string>

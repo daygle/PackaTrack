@@ -14,6 +14,7 @@
     <string name="add_parcel">荷物を追加</string>
     <string name="new_activity">新しい追跡アクティビティ</string>
     <string name="no_results">結果なし</string>
+    <string name="loading_parcels">荷物を読み込み中…</string>
     <string name="no_parcels">追跡中の荷物なし</string>
     <string name="search_empty_hint">別のキーワードで検索してみてください。</string>
     <string name="no_parcels_hint">追跡番号を追加して、配送状況を一か所で管理しましょう。</string>
