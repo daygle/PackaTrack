@@ -153,17 +153,28 @@ fun HomeScreen(
     var sortOrder by remember { mutableStateOf(ParcelSortOrder.fromKey(viewModel.prefs.sortOrder)) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    val activeShipments by viewModel.activeShipments.collectAsStateWithLifecycle(initialValue = emptyList())
-    val archivedShipments by viewModel.archivedShipments.collectAsStateWithLifecycle(initialValue = emptyList())
-    val latestChangeTimes by viewModel.latestChangeTimes.collectAsStateWithLifecycle(initialValue = emptyMap())
-    val firstEventTimes by viewModel.firstEventTimes.collectAsStateWithLifecycle(initialValue = emptyMap())
-    val latestEvents by viewModel.latestEvents.collectAsStateWithLifecycle(initialValue = emptyMap())
-    val newestEventMsByLeg by viewModel.newestEventMsByLeg.collectAsStateWithLifecycle(initialValue = emptyMap())
+    // Null until the database has answered; see HomeViewModel.
+    val loadedActive by viewModel.activeShipments.collectAsStateWithLifecycle()
+    val loadedArchived by viewModel.archivedShipments.collectAsStateWithLifecycle()
+    val loadedChangeTimes by viewModel.latestChangeTimes.collectAsStateWithLifecycle()
+    val loadedFirstEventTimes by viewModel.firstEventTimes.collectAsStateWithLifecycle()
+    val loadedLatestEvents by viewModel.latestEvents.collectAsStateWithLifecycle()
+    val loadedNewestEventMs by viewModel.newestEventMsByLeg.collectAsStateWithLifecycle()
+    val activeShipments = loadedActive.orEmpty()
+    val archivedShipments = loadedArchived.orEmpty()
+    val latestChangeTimes = loadedChangeTimes.orEmpty()
+    val firstEventTimes = loadedFirstEventTimes.orEmpty()
+    val latestEvents = loadedLatestEvents.orEmpty()
+    val newestEventMsByLeg = loadedNewestEventMs.orEmpty()
     val syncing by viewModel.syncing.collectAsStateWithLifecycle()
     val displayPrefs by viewModel.displayPrefs.collectAsStateWithLifecycle(initialValue = viewModel.prefs.displayPrefs)
     val namer = rememberParcelNamer()
 
     val currentShipments = if (selectedTab == 0) activeShipments else archivedShipments
+    // The scan times decide each card's status and the sort order, so wait for them too: otherwise
+    // the cards appear in one order and jump to another a moment later.
+    val loading = (if (selectedTab == 0) loadedActive else loadedArchived) == null ||
+        loadedFirstEventTimes == null || loadedLatestEvents == null || loadedNewestEventMs == null
     val selectedShipments = currentShipments.filter { it.shipment.id in selectedIds }
     val selectionMode = selectedShipments.isNotEmpty()
 
@@ -480,44 +491,48 @@ fun HomeScreen(
             onRefresh = { viewModel.refreshAll() },
             modifier = Modifier.padding(padding)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (filteredShipments.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(isSearch = searchQuery.isNotBlank(), isArchive = selectedTab == 1)
+            if (loading) {
+                LoadingState()
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp, top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (filteredShipments.isEmpty()) {
+                        item(key = "empty") {
+                            EmptyState(isSearch = searchQuery.isNotBlank(), isArchive = selectedTab == 1)
+                        }
                     }
-                }
 
-                items(filteredShipments, key = { it.shipment.id }) { entry ->
-                    ParcelCard(
-                        entry = entry,
-                        firstEventMs = firstEventTimes[entry.shipment.id],
-                        latestEvent = latestEvents[entry.shipment.id],
-                        hasNewActivity = hasNewActivity(entry.shipment.id),
-                        newestEventMsByLeg = newestEventMsByLeg,
-                        displayPrefs = displayPrefs,
-                        title = namer.name(entry),
-                        isSelectionMode = selectionMode,
-                        isSelected = entry.shipment.id in selectedIds,
-                        onClick = {
-                            if (selectionMode) {
-                                selectedIds = if (entry.shipment.id in selectedIds) {
-                                    selectedIds - entry.shipment.id
+                    items(filteredShipments, key = { it.shipment.id }) { entry ->
+                        ParcelCard(
+                            entry = entry,
+                            firstEventMs = firstEventTimes[entry.shipment.id],
+                            latestEvent = latestEvents[entry.shipment.id],
+                            hasNewActivity = hasNewActivity(entry.shipment.id),
+                            newestEventMsByLeg = newestEventMsByLeg,
+                            displayPrefs = displayPrefs,
+                            title = namer.name(entry),
+                            isSelectionMode = selectionMode,
+                            isSelected = entry.shipment.id in selectedIds,
+                            onClick = {
+                                if (selectionMode) {
+                                    selectedIds = if (entry.shipment.id in selectedIds) {
+                                        selectedIds - entry.shipment.id
+                                    } else {
+                                        selectedIds + entry.shipment.id
+                                    }
                                 } else {
-                                    selectedIds + entry.shipment.id
+                                    onOpenDetail(entry.shipment.id)
                                 }
-                            } else {
-                                onOpenDetail(entry.shipment.id)
-                            }
-                        },
-                        onLongClick = { selectedIds = selectedIds + entry.shipment.id },
-                        onDelete = { requestDelete(listOf(entry)) },
-                        onArchive = { viewModel.setArchived(entry.shipment.id, !entry.shipment.archived) },
-                        onRefresh = { viewModel.refreshShipment(entry.shipment.id) },
-                    )
+                            },
+                            onLongClick = { selectedIds = selectedIds + entry.shipment.id },
+                            onDelete = { requestDelete(listOf(entry)) },
+                            onArchive = { viewModel.setArchived(entry.shipment.id, !entry.shipment.archived) },
+                            onRefresh = { viewModel.refreshShipment(entry.shipment.id) },
+                        )
+                    }
                 }
             }
         }
@@ -578,6 +593,19 @@ private val LongListSaver = listSaver<List<Long>, Long>(
 private val SEARCHABLE_STATUSES = listOf(
     "DELIVERED", "OUT_FOR_DELIVERY", "PICKUP_AVAILABLE", "IN_TRANSIT", "LABEL_CREATED", "EXCEPTION", null,
 )
+
+/** Shown until the parcels have been read, so a cold start never claims there are none. */
+@Composable
+private fun LoadingState() {
+    val loadingLabel = stringResource(R.string.loading_parcels)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            Modifier
+                .testTag("home_loading")
+                .semantics { contentDescription = loadingLabel },
+        )
+    }
+}
 
 @Composable
 private fun EmptyState(isSearch: Boolean = false, isArchive: Boolean = false) {

@@ -16,6 +16,7 @@
     <string name="add_parcel">Ajouter un colis</string>
     <string name="new_activity">Nouvelle activité de suivi</string>
     <string name="no_results">Aucun résultat</string>
+    <string name="loading_parcels">Chargement des colis…</string>
     <string name="no_parcels">Aucun colis en cours de suivi</string>
     <string name="search_empty_hint">Essayez de chercher autre chose.</string>
     <string name="no_parcels_hint">Ajoutez un numéro de suivi pour commencer à suivre vos colis au même endroit.</string>

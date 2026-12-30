@@ -16,6 +16,7 @@
     <string name="add_parcel">Añadir paquete</string>
     <string name="new_activity">Nueva actividad de seguimiento</string>
     <string name="no_results">Sin resultados</string>
+    <string name="loading_parcels">Cargando paquetes…</string>
     <string name="no_parcels">Sin seguimiento de paquetes</string>
     <string name="search_empty_hint">Intenta buscar otra cosa.</string>
     <string name="no_parcels_hint">Añade un número de seguimiento para empezar a monitorizar tus envíos en un solo lugar.</string>

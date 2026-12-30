@@ -15,6 +15,7 @@
     <string name="add_parcel">Paket hinzufügen</string>
     <string name="new_activity">Neue Tracking-Aktivität</string>
     <string name="no_results">Keine Ergebnisse</string>
+    <string name="loading_parcels">Pakete werden geladen…</string>
     <string name="no_parcels">Keine Pakete im Tracking</string>
     <string name="search_empty_hint">Versuchen Sie, nach etwas anderem zu suchen.</string>
     <string name="no_parcels_hint">Fügen Sie eine Sendungsverfolgungsnummer hinzu, um Ihre Sendungen an einem Ort zu überwachen.</string>

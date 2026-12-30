@@ -87,9 +87,11 @@ abstract class AppDatabase : RoomDatabase() {
 }
 
 /**
- * Initialises the encrypted database (SQLCipher load + Keystore key unwrap) ahead of first use.
+ * Opens the encrypted database (SQLCipher load, Keystore key unwrap, key derivation) ahead of first
+ * use. Building the Room object alone opens nothing: SQLCipher's deliberately slow key derivation
+ * would then only start with the first screen's queries.
  * Blocking - call it off the main thread.
  */
 fun warmUpDatabase(context: Context) {
-    AppDatabase.get(context)
+    AppDatabase.get(context).openHelper.writableDatabase
 }
